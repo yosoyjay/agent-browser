@@ -20,6 +20,14 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import type { LaunchCommand } from './types.js';
 import { type RefMap, type EnhancedSnapshot, getEnhancedSnapshot, parseRef } from './snapshot.js';
 
+// AAD authentication domains used for login detection
+export const AAD_DOMAINS = [
+  'login.microsoftonline.com',
+  'login.live.com',
+  'login.windows.net',
+  'sts.windows.net',
+];
+
 // Screencast frame data from CDP
 export interface ScreencastFrame {
   data: string; // base64 encoded image
@@ -96,6 +104,10 @@ export class BrowserManager {
   private screencastSessionId: number = 0;
   private frameCallback: ((frame: ScreencastFrame) => void) | null = null;
   private screencastFrameHandler: ((params: any) => void) | null = null;
+
+  // Store launch options for relaunch support
+  private lastLaunchOptions: LaunchCommand | null = null;
+  private headless: boolean = true;
 
   // Video recording (Playwright native)
   private recordingContext: BrowserContext | null = null;
@@ -1017,6 +1029,10 @@ export class BrowserManager {
    * If already launched, this is a no-op (browser stays open)
    */
   async launch(options: LaunchCommand): Promise<void> {
+    // Store launch options for relaunch support
+    this.lastLaunchOptions = options;
+    this.headless = options.headless ?? true;
+
     // Determine CDP endpoint: prefer cdpUrl over cdpPort for flexibility
     const cdpEndpoint = options.cdpUrl ?? (options.cdpPort ? String(options.cdpPort) : undefined);
     const hasExtensions = !!options.extensions?.length;
@@ -1116,6 +1132,7 @@ export class BrowserManager {
         {
           headless: false,
           executablePath: options.executablePath,
+          channel: options.channel,
           args: allArgs,
           viewport,
           extraHTTPHeaders: options.headers,
@@ -1129,10 +1146,16 @@ export class BrowserManager {
       // Profile uses persistent context for durable cookies/storage
       // Expand ~ to home directory since it won't be shell-expanded
       const profilePath = options.profile!.replace(/^~\//, os.homedir() + '/');
+      // If profileDirectory is set, add --profile-directory arg to select a specific
+      // profile sub-directory (e.g., 'Default', 'Profile 3') within the user-data-dir
+      const profileArgs = options.profileDirectory
+        ? [...(baseArgs ?? []), `--profile-directory=${options.profileDirectory}`]
+        : baseArgs;
       context = await launcher.launchPersistentContext(profilePath, {
         headless: options.headless ?? true,
         executablePath: options.executablePath,
-        args: baseArgs,
+        channel: options.channel,
+        args: profileArgs,
         viewport,
         extraHTTPHeaders: options.headers,
         userAgent: options.userAgent,
@@ -1145,6 +1168,7 @@ export class BrowserManager {
       this.browser = await launcher.launch({
         headless: options.headless ?? true,
         executablePath: options.executablePath,
+        channel: options.channel,
         args: baseArgs,
       });
       this.cdpEndpoint = null;
@@ -1823,6 +1847,45 @@ export class BrowserManager {
     await this.startRecording(outputPath, url);
 
     return { previousPath, stopped };
+  }
+
+  /**
+   * Check if browser is running in headless mode
+   */
+  isHeadlessMode(): boolean {
+    return this.headless;
+  }
+
+  /**
+   * Check if browser is using a persistent profile
+   */
+  hasPersistentProfile(): boolean {
+    return this.isPersistentContext;
+  }
+
+  /**
+   * Get the current browser context
+   */
+  getContext(): import('playwright-core').BrowserContext {
+    if (this.contexts.length === 0) {
+      throw new Error('Browser not launched. Call launch first.');
+    }
+    return this.contexts[this.contexts.length - 1];
+  }
+
+  /**
+   * Relaunch the browser in headed mode, preserving the same profile and options.
+   * Used by the auth command to enable interactive login.
+   */
+  async relaunchHeaded(): Promise<void> {
+    if (!this.lastLaunchOptions) {
+      throw new Error('Cannot relaunch: no previous launch options available');
+    }
+    await this.close();
+    await this.launch({
+      ...this.lastLaunchOptions,
+      headless: false,
+    });
   }
 
   /**

@@ -82,6 +82,14 @@ agent-browser connect <port>          # Connect to browser via CDP
 agent-browser close                   # Close browser (aliases: quit, exit)
 ```
 
+### Authentication & HTTP
+
+```bash
+agent-browser auth <url>              # Interactive login (opens headed browser, waits for completion)
+agent-browser fetch <url>             # HTTP request using browser cookies (no page rendering)
+agent-browser fetch <url> --method POST --body '{"key":"val"}' --content-type application/json
+```
+
 ### Get Info
 
 ```bash
@@ -325,7 +333,9 @@ The `-C` flag is useful for modern web apps that use custom clickable elements (
 |--------|-------------|
 | `--session <name>` | Use isolated session (or `AGENT_BROWSER_SESSION` env) |
 | `--profile <path>` | Persistent browser profile directory (or `AGENT_BROWSER_PROFILE` env) |
+| `--profile-directory <name>` | Profile sub-directory within `--profile` (or `AGENT_BROWSER_PROFILE_DIRECTORY` env) |
 | `--headers <json>` | Set HTTP headers scoped to the URL's origin |
+| `--channel <name>` | Browser channel: `msedge`, `chrome`, etc. (or `AGENT_BROWSER_CHANNEL` env) |
 | `--executable-path <path>` | Custom browser executable (or `AGENT_BROWSER_EXECUTABLE_PATH` env) |
 | `--args <args>` | Browser launch args, comma or newline separated (or `AGENT_BROWSER_ARGS` env) |
 | `--user-agent <ua>` | Custom User-Agent string (or `AGENT_BROWSER_USER_AGENT` env) |
@@ -517,6 +527,135 @@ The `--allow-file-access` flag adds Chromium flags (`--allow-file-access-from-fi
 - Load local resources (images, scripts, stylesheets)
 
 **Note:** This flag only works with Chromium. For security, it's disabled by default.
+
+## Browser Channels
+
+Use a system-installed browser (Edge, Chrome) instead of the bundled Chromium. This is useful for corporate environments where Edge has SSO integration, or when you need a specific browser engine.
+
+```bash
+# Use Microsoft Edge
+agent-browser --channel msedge open example.com
+
+# Use Google Chrome
+agent-browser --channel chrome open example.com
+
+# Via environment variable
+AGENT_BROWSER_CHANNEL=msedge agent-browser open example.com
+```
+
+Supported channel values: `msedge`, `msedge-beta`, `msedge-dev`, `chrome`, `chrome-beta`, `chrome-dev`, `chromium`. The browser must be installed on the system.
+
+## Corporate Authentication (Azure AD / Entra ID)
+
+For accessing internal websites protected by Azure AD (Entra ID), use the `auth` command with a persistent profile. This handles the one-time interactive login (including MFA), and all subsequent commands run headless using cached authentication cookies.
+
+### One-time setup
+
+```bash
+# Interactive login: opens a browser window for AAD login + MFA
+agent-browser --profile ~/.corp-profile auth https://internal.example.com
+
+# Output:
+#   Redirected to: https://login.microsoftonline.com/...
+#   Complete login in the browser window...
+#   Authenticated: https://internal.example.com/dashboard
+```
+
+The `auth` command:
+1. Opens a headed browser window (relaunches headed if currently headless)
+2. Navigates to the target URL
+3. Detects AAD redirect and prints the login URL
+4. Waits for you to complete login and MFA in the browser
+5. Confirms authentication and closes the browser
+
+### Headless access after login
+
+```bash
+# All subsequent commands use cached AAD cookies (headless)
+agent-browser --profile ~/.corp-profile open https://internal.example.com
+agent-browser snapshot -i
+
+# HTTP requests sharing browser cookies (no page rendering)
+agent-browser --profile ~/.corp-profile fetch https://api.example.com/v1/data
+
+# Use Edge for better AAD SSO integration on corporate devices
+agent-browser --channel msedge --profile ~/.corp-profile open https://internal.example.com
+```
+
+### Environment variables for scripted use
+
+```bash
+export AGENT_BROWSER_CHANNEL=msedge
+export AGENT_BROWSER_PROFILE=~/.corp-profile
+agent-browser open https://internal.example.com
+agent-browser snapshot -i
+```
+
+### Session lifecycle
+
+- **ESTSAUTHPERSISTENT** cookie lasts up to 90 days (rolling window, renewed on use)
+- Site-specific session cookies vary (hours to days)
+- When auth expires, headless navigation redirects to the AAD login page. Re-run the `auth` command to re-authenticate.
+- If the target URL does not redirect to AAD, `auth` returns immediately (already authenticated).
+
+### Managed devices (Edge profile)
+
+On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals. The `setup-auth` command automates the entire setup: it detects your Edge installation, creates a dedicated browser profile at `~/.agent-browser/edge-profile`, and opens an interactive login window.
+
+```bash
+# One-command setup: detects Edge, creates dedicated profile, opens login
+agent-browser setup-auth https://internal.example.com
+
+# After setup, all commands automatically use Edge with corporate auth
+agent-browser open https://internal.example.com
+agent-browser snapshot -i
+```
+
+The dedicated profile directory avoids Chromium's SingletonLock conflict -- Edge can remain open while `setup-auth` runs. The `--channel msedge` flag ensures Playwright launches the real Edge binary (which carries device compliance signals for Conditional Access).
+
+The saved configuration persists in `~/.agent-browser/config.json`. No additional flags are needed for subsequent commands.
+
+#### Manual setup (alternative)
+
+If you prefer manual control, use Edge's real profile directory directly. Edge must be closed when agent-browser uses its profile (Chromium enforces exclusive profile locking).
+
+```bash
+# Find your Edge profile name
+ls ~/Library/Application\ Support/Microsoft\ Edge/ | grep -E "^(Default|Profile)"
+
+# Close Edge, then authenticate using the real profile
+agent-browser --channel msedge \
+  --profile "~/Library/Application Support/Microsoft Edge" \
+  --profile-directory "Profile 3" \
+  auth https://internal.example.com
+
+# Subsequent headless access with the same flags
+agent-browser --channel msedge \
+  --profile "~/Library/Application Support/Microsoft Edge" \
+  --profile-directory "Profile 3" \
+  open https://internal.example.com
+agent-browser snapshot -i
+```
+
+The `--profile` flag maps to Chromium's `--user-data-dir` (the parent directory), while `--profile-directory` selects the sub-directory (e.g., `Default`, `Profile 3`).
+
+### Fetch command
+
+The `fetch` command makes HTTP requests using the browser's cookies without loading a page. Useful for API endpoints after authentication:
+
+```bash
+# GET request
+agent-browser --profile ~/.corp-profile fetch https://api.example.com/data
+
+# POST request with JSON body
+agent-browser --profile ~/.corp-profile \
+  fetch https://api.example.com/data \
+  --method POST \
+  --body '{"key": "value"}' \
+  --content-type application/json
+```
+
+The response includes status code, headers, and body (JSON is parsed automatically).
 
 ## CDP Mode
 

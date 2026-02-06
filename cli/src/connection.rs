@@ -207,6 +207,7 @@ pub fn ensure_daemon(
     session: &str,
     headed: bool,
     executable_path: Option<&str>,
+    channel: Option<&str>,
     extensions: &[String],
     args: Option<&str>,
     user_agent: Option<&str>,
@@ -215,6 +216,7 @@ pub fn ensure_daemon(
     ignore_https_errors: bool,
     allow_file_access: bool,
     profile: Option<&str>,
+    profile_directory: Option<&str>,
     state: Option<&str>,
     provider: Option<&str>,
     device: Option<&str>,
@@ -314,6 +316,10 @@ pub fn ensure_daemon(
             cmd.env("AGENT_BROWSER_EXECUTABLE_PATH", path);
         }
 
+        if let Some(ch) = channel {
+            cmd.env("AGENT_BROWSER_CHANNEL", ch);
+        }
+
         if !extensions.is_empty() {
             cmd.env("AGENT_BROWSER_EXTENSIONS", extensions.join(","));
         }
@@ -344,6 +350,10 @@ pub fn ensure_daemon(
 
         if let Some(prof) = profile {
             cmd.env("AGENT_BROWSER_PROFILE", prof);
+        }
+
+        if let Some(pd) = profile_directory {
+            cmd.env("AGENT_BROWSER_PROFILE_DIRECTORY", pd);
         }
 
         if let Some(st) = state {
@@ -393,6 +403,10 @@ pub fn ensure_daemon(
             cmd.env("AGENT_BROWSER_EXECUTABLE_PATH", path);
         }
 
+        if let Some(ch) = channel {
+            cmd.env("AGENT_BROWSER_CHANNEL", ch);
+        }
+
         if !extensions.is_empty() {
             cmd.env("AGENT_BROWSER_EXTENSIONS", extensions.join(","));
         }
@@ -423,6 +437,10 @@ pub fn ensure_daemon(
 
         if let Some(prof) = profile {
             cmd.env("AGENT_BROWSER_PROFILE", prof);
+        }
+
+        if let Some(pd) = profile_directory {
+            cmd.env("AGENT_BROWSER_PROFILE_DIRECTORY", pd);
         }
 
         if let Some(st) = state {

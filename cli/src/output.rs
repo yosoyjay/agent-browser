@@ -1560,6 +1560,28 @@ Examples:
 "##
         }
 
+        // === Setup Auth ===
+        "setup-auth" => {
+            r##"
+agent-browser setup-auth - Set up corporate (Azure AD) authentication
+
+Usage: agent-browser setup-auth [url]
+
+Detects Microsoft Edge, creates a dedicated browser profile, and opens an
+interactive login window for Azure AD / Entra ID authentication.
+
+After setup, all agent-browser commands automatically use the corporate
+profile. No additional flags needed.
+
+Arguments:
+  url                    URL to authenticate against (optional)
+
+Examples:
+  agent-browser setup-auth https://internal.microsoft.com
+  agent-browser setup-auth
+"##
+        }
+
         // === Connect ===
         "connect" => {
             r##"
@@ -1749,6 +1771,7 @@ Sessions:
 Setup:
   install                    Install browser binaries
   install --with-deps        Also install system dependencies (Linux)
+  setup-auth [url]           Set up corporate (AAD) authentication
 
 Snapshot Options:
   -i, --interactive          Only interactive elements

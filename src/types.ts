@@ -14,10 +14,12 @@ export interface LaunchCommand extends BaseCommand {
   browser?: 'chromium' | 'firefox' | 'webkit';
   headers?: Record<string, string>;
   executablePath?: string;
+  channel?: string; // Browser channel (e.g., 'msedge', 'chrome', 'chrome-beta')
   cdpPort?: number;
   cdpUrl?: string;
   extensions?: string[];
   profile?: string; // Path to persistent browser profile directory
+  profileDirectory?: string; // Profile sub-directory within profile (e.g., 'Default', 'Profile 3')
   storageState?: string; // Path to storage state JSON file
   proxy?: {
     server: string;
@@ -533,6 +535,22 @@ export interface DeviceListCommand extends BaseCommand {
   action: 'device_list';
 }
 
+// Authentication (interactive AAD login)
+export interface AuthCommand extends BaseCommand {
+  action: 'auth';
+  url: string;
+  timeout?: number;
+}
+
+// HTTP fetch using browser cookies (no page rendering)
+export interface FetchCommand extends BaseCommand {
+  action: 'fetch';
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
 // Video recording (Playwright native - requires launch-time setup)
 export interface VideoStartCommand extends BaseCommand {
   action: 'video_start';
@@ -945,7 +963,9 @@ export type Command =
   | InputKeyboardCommand
   | InputTouchCommand
   | SwipeCommand
-  | DeviceListCommand;
+  | DeviceListCommand
+  | AuthCommand
+  | FetchCommand;
 
 // Response types
 export interface SuccessResponse<T = unknown> {

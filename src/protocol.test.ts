@@ -1073,4 +1073,101 @@ describe('parseCommand', () => {
       expect(result.success).toBe(false);
     });
   });
+
+  describe('auth command', () => {
+    it('should parse auth command with url', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'auth', url: 'https://example.com' }));
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('auth');
+        expect((result.command as any).url).toBe('https://example.com');
+      }
+    });
+
+    it('should parse auth command with timeout', () => {
+      const result = parseCommand(
+        cmd({ id: '1', action: 'auth', url: 'https://example.com', timeout: 60000 })
+      );
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('auth');
+        expect((result.command as any).timeout).toBe(60000);
+      }
+    });
+
+    it('should reject auth without url', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'auth' }));
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe('fetch command', () => {
+    it('should parse fetch command with url', () => {
+      const result = parseCommand(
+        cmd({ id: '1', action: 'fetch', url: 'https://api.example.com' })
+      );
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('fetch');
+        expect((result.command as any).url).toBe('https://api.example.com');
+      }
+    });
+
+    it('should parse fetch with method and headers', () => {
+      const result = parseCommand(
+        cmd({
+          id: '1',
+          action: 'fetch',
+          url: 'https://api.example.com',
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"key":"value"}',
+        })
+      );
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect((result.command as any).method).toBe('POST');
+        expect((result.command as any).headers).toEqual({ 'Content-Type': 'application/json' });
+        expect((result.command as any).body).toBe('{"key":"value"}');
+      }
+    });
+
+    it('should reject fetch without url', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'fetch' }));
+      expect(result.success).toBe(false);
+    });
+  });
+
+  describe('launch with channel', () => {
+    it('should parse launch command with channel', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'launch', channel: 'msedge' }));
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('launch');
+        expect((result.command as any).channel).toBe('msedge');
+      }
+    });
+  });
+
+  describe('launch with profileDirectory', () => {
+    it('should parse launch command with profileDirectory', () => {
+      const result = parseCommand(
+        cmd({ id: '1', action: 'launch', profile: '/path/to/edge', profileDirectory: 'Profile 3' })
+      );
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('launch');
+        expect((result.command as any).profile).toBe('/path/to/edge');
+        expect((result.command as any).profileDirectory).toBe('Profile 3');
+      }
+    });
+
+    it('should parse launch with profileDirectory alone', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'launch', profileDirectory: 'Default' }));
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect((result.command as any).profileDirectory).toBe('Default');
+      }
+    });
+  });
 });

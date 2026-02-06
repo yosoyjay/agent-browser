@@ -467,6 +467,93 @@ pub fn parse_command(args: &[String], flags: &Flags) -> Result<Value, ParseError
         // === Close ===
         "close" | "quit" | "exit" => Ok(json!({ "id": id, "action": "close" })),
 
+        // === Authentication ===
+        "auth" => {
+            let url = rest.get(0).ok_or_else(|| ParseError::MissingArguments {
+                context: "auth".to_string(),
+                usage: "auth <url> [--timeout <ms>]",
+            })?;
+            let url_lower = url.to_lowercase();
+            let url = if url_lower.starts_with("http://")
+                || url_lower.starts_with("https://")
+            {
+                url.to_string()
+            } else {
+                format!("https://{}", url)
+            };
+            let mut timeout: Option<u64> = None;
+            let mut i = 1;
+            while i < rest.len() {
+                if rest[i] == "--timeout" {
+                    if let Some(t) = rest.get(i + 1) {
+                        timeout = t.parse().ok();
+                        i += 1;
+                    }
+                }
+                i += 1;
+            }
+            let mut cmd = json!({ "id": id, "action": "auth", "url": url });
+            if let Some(t) = timeout {
+                cmd["timeout"] = json!(t);
+            }
+            Ok(cmd)
+        }
+
+        // === Fetch (HTTP request using browser cookies) ===
+        "fetch" => {
+            let url = rest.get(0).ok_or_else(|| ParseError::MissingArguments {
+                context: "fetch".to_string(),
+                usage: "fetch <url> [--method GET|POST|...] [--body <data>] [--content-type <type>]",
+            })?;
+            let url_lower = url.to_lowercase();
+            let url = if url_lower.starts_with("http://")
+                || url_lower.starts_with("https://")
+            {
+                url.to_string()
+            } else {
+                format!("https://{}", url)
+            };
+            let mut method: Option<String> = None;
+            let mut body: Option<String> = None;
+            let mut content_type: Option<String> = None;
+            let mut i = 1;
+            while i < rest.len() {
+                match rest[i] {
+                    "--method" => {
+                        if let Some(m) = rest.get(i + 1) {
+                            method = Some(m.to_string());
+                            i += 1;
+                        }
+                    }
+                    "--body" => {
+                        if let Some(b) = rest.get(i + 1) {
+                            body = Some(b.to_string());
+                            i += 1;
+                        }
+                    }
+                    "--content-type" => {
+                        if let Some(ct) = rest.get(i + 1) {
+                            content_type = Some(ct.to_string());
+                            i += 1;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            let mut cmd = json!({ "id": id, "action": "fetch", "url": url });
+            if let Some(m) = method {
+                cmd["method"] = json!(m);
+            }
+            if let Some(b) = body {
+                cmd["body"] = json!(b);
+            }
+            if let Some(ct) = content_type {
+                cmd["headers"] = json!({ "Content-Type": ct });
+            }
+            Ok(cmd)
+        }
+
         // === Connect (CDP) ===
         "connect" => {
             let endpoint = rest.first().ok_or_else(|| ParseError::MissingArguments {
@@ -1417,6 +1504,8 @@ mod tests {
             debug: false,
             headers: None,
             executable_path: None,
+            channel: None,
+            profile_directory: None,
             extensions: Vec::new(),
             cdp: None,
             profile: None,
@@ -1429,6 +1518,8 @@ mod tests {
             ignore_https_errors: false,
             allow_file_access: false,
             device: None,
+            cli_channel: false,
+            cli_profile_directory: false,
             cli_executable_path: false,
             cli_extensions: false,
             cli_profile: false,
@@ -2462,5 +2553,87 @@ mod tests {
         let cmd = parse_command(&args("connect 1"), &default_flags()).unwrap();
         assert_eq!(cmd["action"], "launch");
         assert_eq!(cmd["cdpPort"], 1);
+    }
+
+    // === Auth command tests ===
+
+    #[test]
+    fn test_auth_basic() {
+        let cmd = parse_command(&args("auth https://internal.microsoft.com"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "auth");
+        assert_eq!(cmd["url"], "https://internal.microsoft.com");
+        assert!(cmd.get("timeout").is_none());
+    }
+
+    #[test]
+    fn test_auth_adds_https() {
+        let cmd = parse_command(&args("auth portal.microsoft.com"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "auth");
+        assert_eq!(cmd["url"], "https://portal.microsoft.com");
+    }
+
+    #[test]
+    fn test_auth_with_timeout() {
+        let cmd = parse_command(&args("auth https://example.com --timeout 60000"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "auth");
+        assert_eq!(cmd["url"], "https://example.com");
+        assert_eq!(cmd["timeout"], 60000);
+    }
+
+    #[test]
+    fn test_auth_missing_url() {
+        let result = parse_command(&args("auth"), &default_flags());
+        assert!(result.is_err());
+        assert!(matches!(result.unwrap_err(), ParseError::MissingArguments { .. }));
+    }
+
+    // === Fetch command tests ===
+
+    #[test]
+    fn test_fetch_basic() {
+        let cmd = parse_command(&args("fetch https://api.example.com/data"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "fetch");
+        assert_eq!(cmd["url"], "https://api.example.com/data");
+        assert!(cmd.get("method").is_none());
+    }
+
+    #[test]
+    fn test_fetch_adds_https() {
+        let cmd = parse_command(&args("fetch api.example.com/data"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "fetch");
+        assert_eq!(cmd["url"], "https://api.example.com/data");
+    }
+
+    #[test]
+    fn test_fetch_with_method() {
+        let cmd = parse_command(&args("fetch https://api.example.com --method POST"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "fetch");
+        assert_eq!(cmd["method"], "POST");
+    }
+
+    #[test]
+    fn test_fetch_with_body_and_content_type() {
+        let input: Vec<String> = vec![
+            "fetch".to_string(),
+            "https://api.example.com".to_string(),
+            "--method".to_string(),
+            "POST".to_string(),
+            "--body".to_string(),
+            r#"{"key":"value"}"#.to_string(),
+            "--content-type".to_string(),
+            "application/json".to_string(),
+        ];
+        let cmd = parse_command(&input, &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "fetch");
+        assert_eq!(cmd["method"], "POST");
+        assert_eq!(cmd["body"], r#"{"key":"value"}"#);
+        assert_eq!(cmd["headers"]["Content-Type"], "application/json");
+    }
+
+    #[test]
+    fn test_fetch_missing_url() {
+        let result = parse_command(&args("fetch"), &default_flags());
+        assert!(result.is_err());
+        assert!(matches!(result.unwrap_err(), ParseError::MissingArguments { .. }));
     }
 }

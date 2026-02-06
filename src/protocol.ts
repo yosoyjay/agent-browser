@@ -32,6 +32,7 @@ const launchSchema = baseCommandSchema.extend({
     )
     .optional(),
   executablePath: z.string().optional(),
+  channel: z.string().optional(),
   extensions: z.array(z.string()).optional(),
   headers: z.record(z.string()).optional(),
   proxy: z
@@ -47,6 +48,7 @@ const launchSchema = baseCommandSchema.extend({
   provider: z.string().optional(),
   ignoreHTTPSErrors: z.boolean().optional(),
   profile: z.string().optional(),
+  profileDirectory: z.string().optional(),
   storageState: z.string().optional(),
 });
 
@@ -697,6 +699,20 @@ const deviceListSchema = baseCommandSchema.extend({
   action: z.literal('device_list'),
 });
 
+const authSchema = baseCommandSchema.extend({
+  action: z.literal('auth'),
+  url: z.string().min(1),
+  timeout: z.number().positive().optional(),
+});
+
+const fetchSchema = baseCommandSchema.extend({
+  action: z.literal('fetch'),
+  url: z.string().min(1),
+  method: z.string().optional(),
+  headers: z.record(z.string()).optional(),
+  body: z.string().optional(),
+});
+
 const pressSchema = baseCommandSchema.extend({
   action: z.literal('press'),
   key: z.string().min(1),
@@ -919,6 +935,8 @@ const commandSchema = z.discriminatedUnion('action', [
   inputTouchSchema,
   swipeSchema,
   deviceListSchema,
+  authSchema,
+  fetchSchema,
 ]);
 
 // Parse result type
