@@ -80,6 +80,17 @@ agent-browser click @e5
 agent-browser wait --load networkidle
 ```
 
+### Corporate / AAD Authentication
+
+```bash
+# One-command setup: detects Edge, creates dedicated profile, opens login
+agent-browser setup-auth https://login.microsoftonline.com
+
+# Complete MFA in the browser window, then all subsequent commands are authenticated
+agent-browser open https://internal.example.com
+agent-browser snapshot -i
+```
+
 ### Authentication with State Persistence
 
 ```bash
@@ -198,7 +209,7 @@ agent-browser find testid "submit-btn" click
 | [references/commands.md](references/commands.md) | Full command reference with all options |
 | [references/snapshot-refs.md](references/snapshot-refs.md) | Ref lifecycle, invalidation rules, troubleshooting |
 | [references/session-management.md](references/session-management.md) | Parallel sessions, state persistence, concurrent scraping |
-| [references/authentication.md](references/authentication.md) | Login flows, OAuth, 2FA handling, state reuse |
+| [references/authentication.md](references/authentication.md) | Login flows, AAD/corporate SSO, OAuth, 2FA handling, state reuse |
 | [references/video-recording.md](references/video-recording.md) | Recording workflows for debugging and documentation |
 | [references/proxy-support.md](references/proxy-support.md) | Proxy configuration, geo-testing, rotating proxies |
 

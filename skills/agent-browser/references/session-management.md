@@ -33,6 +33,8 @@ agent-browser --session public get text body
 ## Session Isolation Properties
 
 Each session has independent:
+- Browser process (separate Chromium instance)
+- Profile directory (copied from source when using `--profile`)
 - Cookies
 - LocalStorage / SessionStorage
 - IndexedDB
@@ -119,6 +121,34 @@ agent-browser --session site3 get text body > site3.txt
 agent-browser --session site1 close
 agent-browser --session site2 close
 agent-browser --session site3 close
+```
+
+### Concurrent Authenticated Scraping
+
+When using a persistent profile (e.g., after `setup-auth`), each session automatically copies the auth profile to an isolated temp directory. This allows concurrent sessions without Chromium's SingletonLock conflict:
+
+```bash
+#!/bin/bash
+# Scrape multiple internal sites concurrently with shared corporate auth
+
+# One-time setup (interactive login)
+# agent-browser setup-auth https://internal.example.com
+
+# Launch concurrent sessions -- each gets its own profile copy
+agent-browser --session s360 open https://s360.internal.com &
+agent-browser --session kusto open https://dataexplorer.azure.com &
+agent-browser --session devops open https://dev.azure.com &
+wait
+
+# All sessions are authenticated independently
+agent-browser --session s360 snapshot -i > s360.txt
+agent-browser --session kusto snapshot -i > kusto.txt
+agent-browser --session devops snapshot -i > devops.txt
+
+# Cleanup (also removes temp profile copies)
+agent-browser --session s360 close
+agent-browser --session kusto close
+agent-browser --session devops close
 ```
 
 ### A/B Testing Sessions

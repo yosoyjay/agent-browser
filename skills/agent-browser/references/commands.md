@@ -213,6 +213,14 @@ agent-browser state save auth.json    # Save cookies, storage, auth state
 agent-browser state load auth.json    # Restore saved state
 ```
 
+## Authentication
+
+```bash
+agent-browser setup-auth [url]           # Detect Edge, create profile, save config, optionally login
+agent-browser auth <url>                 # Interactive AAD login (requires persistent profile)
+agent-browser auth <url> --timeout 60000 # Custom timeout (default: 120s)
+```
+
 ## Global Options
 
 ```bash
@@ -226,6 +234,10 @@ agent-browser --proxy <url> ...       # Use proxy server
 agent-browser --headers <json> ...    # HTTP headers scoped to URL's origin
 agent-browser --executable-path <p>   # Custom browser executable
 agent-browser --extension <path> ...  # Load browser extension (repeatable)
+agent-browser --channel <name> ...    # Browser channel (msedge, chrome, etc.)
+agent-browser --profile <path> ...    # Chromium user-data-dir for persistent profile
+agent-browser --profile-directory <d> # Chromium profile sub-directory (e.g. "Profile 3")
+agent-browser --allow-file-access ... # Allow file:// URLs
 agent-browser --ignore-https-errors   # Ignore SSL certificate errors
 agent-browser --help                  # Show help (-h)
 agent-browser --version               # Show version (-V)
@@ -253,6 +265,8 @@ agent-browser trace stop trace.zip        # Stop and save trace
 AGENT_BROWSER_SESSION="mysession"            # Default session name
 AGENT_BROWSER_EXECUTABLE_PATH="/path/chrome" # Custom browser path
 AGENT_BROWSER_EXTENSIONS="/ext1,/ext2"       # Comma-separated extension paths
+AGENT_BROWSER_CHANNEL="msedge"               # Default browser channel
+AGENT_BROWSER_PROFILE="~/.corp-profile"      # Default profile path
 AGENT_BROWSER_PROVIDER="browserbase"         # Cloud browser provider
 AGENT_BROWSER_STREAM_PORT="9223"             # WebSocket streaming port
 AGENT_BROWSER_HOME="/path/to/agent-browser"  # Custom install location

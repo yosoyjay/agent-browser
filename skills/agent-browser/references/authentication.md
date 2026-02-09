@@ -9,6 +9,7 @@ Login flows, session persistence, OAuth, 2FA, and authenticated browsing.
 - [Basic Login Flow](#basic-login-flow)
 - [Saving Authentication State](#saving-authentication-state)
 - [Restoring Authentication](#restoring-authentication)
+- [Azure AD / Corporate SSO](#azure-ad--corporate-sso)
 - [OAuth / SSO Flows](#oauth--sso-flows)
 - [Two-Factor Authentication](#two-factor-authentication)
 - [HTTP Basic Auth](#http-basic-auth)
@@ -70,6 +71,129 @@ agent-browser open https://app.example.com/dashboard
 # Verify authenticated
 agent-browser snapshot -i
 ```
+
+## Azure AD / Corporate SSO
+
+For internal websites protected by Azure AD (Entra ID), use the `auth` command with a persistent profile. This handles the interactive login (including MFA) once, then all subsequent commands run headless with cached cookies.
+
+### One-time interactive login
+
+```bash
+# Opens a headed browser, navigates to the URL, detects AAD redirect
+# User completes login + MFA in the browser window
+agent-browser --profile ~/.corp-profile auth https://internal.example.com
+
+# With Edge for better AAD SSO on corporate devices
+agent-browser --channel msedge --profile ~/.corp-profile auth https://internal.example.com
+```
+
+The `auth` command automatically:
+1. Launches a headed browser (relaunches if currently headless)
+2. Navigates to the target URL
+3. Detects redirect to `login.microsoftonline.com` and prints the URL
+4. Waits for login + MFA completion (default timeout: 120 seconds)
+5. Confirms authentication and returns the final URL
+
+### Headless use after login
+
+```bash
+# Cached AAD cookies enable silent SSO -- no login prompt
+agent-browser --profile ~/.corp-profile open https://internal.example.com
+agent-browser snapshot -i
+```
+
+### Session lifecycle
+
+- **ESTSAUTHPERSISTENT** cookie lasts up to 90 days (rolling window, renewed on use)
+- Site-specific session cookies vary (hours to days)
+- When auth expires, re-run the `auth` command
+- If already authenticated (no AAD redirect), `auth` returns immediately
+
+### Environment variables for scripted use
+
+```bash
+export AGENT_BROWSER_CHANNEL=msedge
+export AGENT_BROWSER_PROFILE=~/.corp-profile
+agent-browser open https://internal.example.com
+agent-browser snapshot -i
+```
+
+### Managed devices (Edge profile)
+
+On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals (SSO extension, device enrollment, certificates). Use `setup-auth` to automatically detect Edge and set up a dedicated profile:
+
+```bash
+# One-command setup: detects Edge, creates dedicated profile, opens login
+agent-browser setup-auth https://internal.example.com
+
+# After setup, all commands automatically use Edge with corporate auth
+agent-browser open https://internal.example.com
+agent-browser snapshot -i
+```
+
+The `setup-auth` command:
+1. Detects your Edge installation
+2. Creates a dedicated profile directory at `~/.agent-browser/edge-profile`
+3. Saves configuration to `~/.agent-browser/config.json`
+4. Launches Edge with `--session setup-auth` for interactive login
+
+The saved configuration persists in `~/.agent-browser/config.json`. No additional flags are needed for subsequent commands.
+
+### Concurrent authenticated sessions
+
+After `setup-auth`, multiple sessions can use the same auth profile simultaneously. Each session automatically copies the source profile to an isolated temp directory, avoiding Chromium's one-process-per-profile restriction:
+
+```bash
+# Run setup-auth once
+agent-browser setup-auth https://internal.example.com
+
+# Launch multiple concurrent sessions -- each gets its own profile copy
+agent-browser --session scrape1 open https://site-a.internal.com &
+agent-browser --session scrape2 open https://site-b.internal.com &
+wait
+
+# Both sessions have independent browser instances with shared auth cookies
+agent-browser --session scrape1 snapshot -i
+agent-browser --session scrape2 snapshot -i
+```
+
+How it works:
+- `setup-auth` writes directly to `~/.agent-browser/edge-profile` (the source profile)
+- All other sessions copy the source to `$TMPDIR/agent-browser-profile-{session}` before launching
+- Copies are refreshed automatically when the source profile is newer (e.g., after re-running `setup-auth`)
+- Isolated profile directories are cleaned up when the session closes
+
+#### Manual setup (alternative)
+
+For manual control, use Edge's profile directory directly. Edge must be closed when agent-browser uses its profile (Chromium enforces exclusive profile locking).
+
+```bash
+# Find your Edge profile directory name
+ls ~/Library/Application\ Support/Microsoft\ Edge/ | grep -E "^(Default|Profile)"
+# Example output: Default, Profile 3
+
+# Or inspect profile names in Edge's Local State
+cat ~/Library/Application\ Support/Microsoft\ Edge/Local\ State | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+for name, info in data.get('profile', {}).get('info_cache', {}).items():
+    print(f'{name}: {info.get(\"name\", \"unnamed\")}')"
+
+# Close Edge, then run interactive auth with the real profile
+agent-browser --channel msedge \
+  --profile "~/Library/Application Support/Microsoft Edge" \
+  --profile-directory "Profile 3" \
+  auth https://internal.example.com
+
+# Headless access after auth
+agent-browser --channel msedge \
+  --profile "~/Library/Application Support/Microsoft Edge" \
+  --profile-directory "Profile 3" \
+  open https://internal.example.com
+agent-browser snapshot -i
+```
+
+`--profile` maps to Chromium's `--user-data-dir` (the parent directory); `--profile-directory` selects the sub-directory (e.g., `Default`, `Profile 3`).
 
 ## OAuth / SSO Flows
 
