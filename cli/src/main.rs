@@ -1,5 +1,6 @@
 mod color;
 mod commands;
+mod config;
 mod connection;
 mod flags;
 mod install;
