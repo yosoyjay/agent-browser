@@ -9,7 +9,9 @@ mod output;
 use serde_json::json;
 use std::env;
 use std::fs;
-use std::process::exit;
+use std::process::{exit, Command};
+use std::thread;
+use std::time::Duration;
 
 #[cfg(unix)]
 use libc;
@@ -20,8 +22,8 @@ use windows_sys::Win32::Foundation::CloseHandle;
 use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
 use commands::{gen_id, parse_command, ParseError};
-use connection::{ensure_daemon, get_socket_dir, send_command};
-use flags::{clean_args, parse_flags};
+use connection::{cleanup_stale_files, daemon_ready, ensure_daemon, get_socket_dir, is_daemon_running, send_command};
+use flags::{clean_args, parse_flags, Flags};
 use install::run_install;
 use output::{print_command_help, print_help, print_response, print_version};
 
@@ -127,6 +129,190 @@ fn run_session(args: &[String], session: &str, json_mode: bool) {
     }
 }
 
+/// Build the CLI arguments for the setup-auth subprocess.
+/// Separated from run_setup_auth() for testability.
+fn build_setup_auth_args(profile_path: &str, target_url: &str) -> Vec<String> {
+    vec![
+        "--session".to_string(),
+        "setup-auth".to_string(),
+        "--channel".to_string(),
+        "msedge".to_string(),
+        "--profile".to_string(),
+        profile_path.to_string(),
+        "auth".to_string(),
+        target_url.to_string(),
+    ]
+}
+
+/// Build the config for setup-auth.
+/// Separated from run_setup_auth() for testability.
+fn build_setup_auth_config(profile_path: &str) -> config::Config {
+    config::Config {
+        channel: Some("msedge".to_string()),
+        profile: Some(profile_path.to_string()),
+        profile_directory: None,
+    }
+}
+
+/// Shut down an existing daemon for the given session so setup-auth can start fresh.
+/// Returns true if a daemon was found and cleaned up.
+fn shutdown_existing_daemon(session: &str) -> bool {
+    if !is_daemon_running(session) {
+        return false;
+    }
+
+    // Try graceful close if the daemon is accepting commands
+    if daemon_ready(session) {
+        let close_cmd = json!({
+            "id": "shutdown",
+            "action": "close"
+        });
+        let _ = send_command(close_cmd, session);
+
+        // Poll for up to 500ms waiting for the process to exit
+        for _ in 0..10 {
+            thread::sleep(Duration::from_millis(50));
+            if !is_daemon_running(session) {
+                return true;
+            }
+        }
+    }
+
+    // Graceful close didn't work (or daemon wasn't ready) -- clean up stale files
+    // so ensure_daemon won't try to reuse it
+    cleanup_stale_files(session);
+    true
+}
+
+fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
+    // Detect Edge installation
+    print!("{}", color::cyan("Detecting Microsoft Edge... "));
+    match config::detect_edge_user_data_dir() {
+        Some(_) => {
+            println!("found");
+        }
+        None => {
+            println!();
+            eprintln!(
+                "{} Microsoft Edge not found. Install Edge or use --profile to specify a browser profile manually.",
+                color::error_indicator()
+            );
+            exit(1);
+        }
+    };
+
+    // Use a dedicated user-data-dir to avoid Chromium SingletonLock conflict with running Edge
+    let profile_dir = match config::get_dedicated_profile_dir() {
+        Some(dir) => dir,
+        None => {
+            eprintln!(
+                "{} Could not determine home directory",
+                color::error_indicator()
+            );
+            exit(1);
+        }
+    };
+    let profile_path = profile_dir.to_string_lossy().to_string();
+    println!("Using profile directory: {}", profile_path);
+
+    // Save config
+    let cfg = build_setup_auth_config(&profile_path);
+
+    match config::save_config(&cfg) {
+        Ok(()) => {
+            if let Some(path) = config::get_config_path() {
+                println!(
+                    "{} Configuration saved to {}",
+                    color::success_indicator(),
+                    path.display()
+                );
+            }
+        }
+        Err(e) => {
+            eprintln!(
+                "{} Failed to save configuration: {}",
+                color::error_indicator(),
+                e
+            );
+            exit(1);
+        }
+    }
+
+    // If URL provided, run auth command
+    if let Some(target_url) = url {
+        println!();
+        println!("{}", color::cyan("Opening Edge for authentication..."));
+        println!("Complete login and MFA in the browser window.");
+        println!();
+
+        if shutdown_existing_daemon("setup-auth") {
+            println!("Closed existing setup-auth session.");
+            println!();
+        }
+
+        // Remove Chromium lock files left by a previous Edge process.
+        // setup-auth owns this profile directory, so this is safe.
+        for lock_file in &["SingletonLock", "SingletonSocket", "SingletonCookie"] {
+            let lock_path = profile_dir.join(lock_file);
+            if lock_path.exists() {
+                let _ = fs::remove_file(&lock_path);
+            }
+        }
+
+        let exe = match env::current_exe() {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!(
+                    "{} Could not determine executable path: {}",
+                    color::error_indicator(),
+                    e
+                );
+                exit(1);
+            }
+        };
+
+        let mut cmd = Command::new(exe);
+        let args = build_setup_auth_args(&profile_path, target_url);
+        for arg in &args {
+            cmd.arg(arg);
+        }
+
+        match cmd.status() {
+            Ok(status) if status.success() => {
+                println!();
+                println!(
+                    "{} Authentication complete. All future commands will use Edge with corporate auth.",
+                    color::success_indicator()
+                );
+            }
+            Ok(_) => {
+                eprintln!();
+                eprintln!(
+                    "{} Authentication failed. Run 'agent-browser setup-auth {}' to try again.",
+                    color::error_indicator(),
+                    target_url
+                );
+                exit(1);
+            }
+            Err(e) => {
+                eprintln!(
+                    "{} Failed to run auth command: {}",
+                    color::error_indicator(),
+                    e
+                );
+                exit(1);
+            }
+        }
+    } else {
+        println!();
+        println!("To complete authentication, run:");
+        println!("  agent-browser setup-auth <url>");
+        println!();
+        println!("Example:");
+        println!("  agent-browser setup-auth https://internal.microsoft.com");
+    }
+}
+
 fn main() {
     // Ignore SIGPIPE to prevent panic when piping to head/tail
     #[cfg(unix)]
@@ -171,6 +357,13 @@ fn main() {
     // Handle session separately (doesn't need daemon)
     if clean.get(0).map(|s| s.as_str()) == Some("session") {
         run_session(&clean, &flags.session, flags.json);
+        return;
+    }
+
+    // Handle setup-auth separately (doesn't need daemon initially)
+    if clean.get(0).map(|s| s.as_str()) == Some("setup-auth") {
+        let url = clean.get(1).cloned();
+        run_setup_auth(url.as_deref(), &flags);
         return;
     }
 
@@ -608,5 +801,48 @@ mod tests {
         assert_eq!(result["server"], "http://proxy.com:8080");
         assert_eq!(result["username"], "user");
         assert_eq!(result["password"], "p@ss:w0rd");
+    }
+
+    #[test]
+    fn test_build_setup_auth_args_includes_session() {
+        let args = build_setup_auth_args("/tmp/profile", "https://example.com");
+        let session_idx = args.iter().position(|a| a == "--session").unwrap();
+        assert_eq!(args[session_idx + 1], "setup-auth");
+    }
+
+    #[test]
+    fn test_build_setup_auth_args_uses_dedicated_profile() {
+        let args = build_setup_auth_args("/home/user/.agent-browser/edge-profile", "https://example.com");
+        let profile_idx = args.iter().position(|a| a == "--profile").unwrap();
+        assert_eq!(args[profile_idx + 1], "/home/user/.agent-browser/edge-profile");
+    }
+
+    #[test]
+    fn test_build_setup_auth_args_no_profile_directory() {
+        let args = build_setup_auth_args("/tmp/profile", "https://example.com");
+        assert!(!args.contains(&"--profile-directory".to_string()));
+    }
+
+    #[test]
+    fn test_build_setup_auth_args_includes_channel() {
+        let args = build_setup_auth_args("/tmp/profile", "https://example.com");
+        let channel_idx = args.iter().position(|a| a == "--channel").unwrap();
+        assert_eq!(args[channel_idx + 1], "msedge");
+    }
+
+    #[test]
+    fn test_build_setup_auth_args_includes_auth_command() {
+        let args = build_setup_auth_args("/tmp/profile", "https://internal.microsoft.com");
+        let len = args.len();
+        assert_eq!(args[len - 2], "auth");
+        assert_eq!(args[len - 1], "https://internal.microsoft.com");
+    }
+
+    #[test]
+    fn test_build_setup_auth_config() {
+        let cfg = build_setup_auth_config("/home/user/.agent-browser/edge-profile");
+        assert_eq!(cfg.channel.as_deref(), Some("msedge"));
+        assert_eq!(cfg.profile.as_deref(), Some("/home/user/.agent-browser/edge-profile"));
+        assert!(cfg.profile_directory.is_none());
     }
 }

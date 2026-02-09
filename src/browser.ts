@@ -16,7 +16,16 @@ import {
 } from 'playwright-core';
 import path from 'node:path';
 import os from 'node:os';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  rmSync,
+  unlinkSync,
+  cpSync,
+  readFileSync,
+  writeFileSync,
+  statSync,
+} from 'node:fs';
 import type { LaunchCommand } from './types.js';
 import { type RefMap, type EnhancedSnapshot, getEnhancedSnapshot, parseRef } from './snapshot.js';
 
@@ -108,6 +117,7 @@ export class BrowserManager {
   // Store launch options for relaunch support
   private lastLaunchOptions: LaunchCommand | null = null;
   private headless: boolean = true;
+  private isolatedProfileDir: string | null = null;
 
   // Video recording (Playwright native)
   private recordingContext: BrowserContext | null = null;
@@ -1146,12 +1156,48 @@ export class BrowserManager {
       // Profile uses persistent context for durable cookies/storage
       // Expand ~ to home directory since it won't be shell-expanded
       const profilePath = options.profile!.replace(/^~\//, os.homedir() + '/');
+
+      // Copy source profile to a session-isolated directory so multiple
+      // sessions can use the same auth profile without SingletonLock conflicts.
+      // Skip copy for setup-auth sessions which need to write directly to the source profile.
+      const session = process.env.AGENT_BROWSER_SESSION || 'default';
+      const isSetupAuth = session === 'setup-auth';
+      let launchDir = profilePath;
+
+      if (!isSetupAuth) {
+        const isolatedDir = path.join(os.tmpdir(), `agent-browser-profile-${session}`);
+        const markerPath = path.join(isolatedDir, '.agent-browser-source');
+        const needsCopy =
+          !existsSync(markerPath) ||
+          readFileSync(markerPath, 'utf-8') !== profilePath ||
+          statSync(profilePath).mtimeMs > statSync(isolatedDir).mtimeMs;
+
+        if (needsCopy) {
+          if (existsSync(isolatedDir)) {
+            rmSync(isolatedDir, { recursive: true, force: true });
+          }
+          cpSync(profilePath, isolatedDir, { recursive: true });
+          writeFileSync(path.join(isolatedDir, '.agent-browser-source'), profilePath);
+        }
+        launchDir = isolatedDir;
+        this.isolatedProfileDir = isolatedDir;
+      }
+
       // If profileDirectory is set, add --profile-directory arg to select a specific
       // profile sub-directory (e.g., 'Default', 'Profile 3') within the user-data-dir
       const profileArgs = options.profileDirectory
         ? [...(baseArgs ?? []), `--profile-directory=${options.profileDirectory}`]
         : baseArgs;
-      context = await launcher.launchPersistentContext(profilePath, {
+      // Remove stale Chromium lock files that prevent relaunch after a crash
+      for (const lockFile of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
+        const lockPath = path.join(launchDir, lockFile);
+        try {
+          unlinkSync(lockPath);
+        } catch {
+          // File doesn't exist or can't be removed, ignore
+        }
+      }
+      context = await launcher.launchPersistentContext(launchDir, {
         headless: options.headless ?? true,
         executablePath: options.executablePath,
         channel: options.channel,
@@ -1961,5 +2007,11 @@ export class BrowserManager {
     this.refMap = {};
     this.lastSnapshot = '';
     this.frameCallback = null;
+
+    // Clean up isolated profile copy
+    if (this.isolatedProfileDir) {
+      rmSync(this.isolatedProfileDir, { recursive: true, force: true });
+      this.isolatedProfileDir = null;
+    }
   }
 }

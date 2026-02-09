@@ -1,3 +1,4 @@
+use crate::config;
 use std::env;
 
 pub struct Flags {
@@ -84,6 +85,19 @@ pub fn parse_flags(args: &[String]) -> Flags {
         cli_proxy_bypass: false,
         cli_allow_file_access: false,
     };
+
+    // Apply config file defaults (lowest priority: config < env vars < CLI flags)
+    if let Some(cfg) = config::load_config() {
+        if flags.channel.is_none() {
+            flags.channel = cfg.channel;
+        }
+        if flags.profile.is_none() {
+            flags.profile = cfg.profile;
+        }
+        if flags.profile_directory.is_none() {
+            flags.profile_directory = cfg.profile_directory;
+        }
+    }
 
     let mut i = 0;
     while i < args.len() {
