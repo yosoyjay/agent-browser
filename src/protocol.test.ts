@@ -1073,4 +1073,42 @@ describe('parseCommand', () => {
       expect(result.success).toBe(false);
     });
   });
+
+  describe('launch with channel', () => {
+    it('should parse launch command with channel', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'launch', channel: 'msedge' }));
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('launch');
+        expect((result.command as any).channel).toBe('msedge');
+      }
+    });
+  });
+
+  describe('launch with profileDirectory', () => {
+    it('should parse launch command with profileDirectory', () => {
+      const result = parseCommand(
+        cmd({
+          id: '1',
+          action: 'launch',
+          profile: '/path/to/edge',
+          profileDirectory: 'Profile 3',
+        })
+      );
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('launch');
+        expect((result.command as any).profile).toBe('/path/to/edge');
+        expect((result.command as any).profileDirectory).toBe('Profile 3');
+      }
+    });
+
+    it('should parse launch with profileDirectory alone', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'launch', profileDirectory: 'Default' }));
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect((result.command as any).profileDirectory).toBe('Default');
+      }
+    });
+  });
 });

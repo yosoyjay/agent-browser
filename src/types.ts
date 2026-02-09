@@ -14,10 +14,12 @@ export interface LaunchCommand extends BaseCommand {
   browser?: 'chromium' | 'firefox' | 'webkit';
   headers?: Record<string, string>;
   executablePath?: string;
+  channel?: string; // Browser channel (e.g., 'msedge', 'chrome', 'chrome-beta')
   cdpPort?: number;
   cdpUrl?: string;
   extensions?: string[];
   profile?: string; // Path to persistent browser profile directory
+  profileDirectory?: string; // Profile sub-directory within profile (e.g., 'Default', 'Profile 3')
   storageState?: string; // Path to storage state JSON file
   proxy?: {
     server: string;

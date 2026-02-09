@@ -1116,6 +1116,7 @@ export class BrowserManager {
         {
           headless: false,
           executablePath: options.executablePath,
+          channel: options.channel,
           args: allArgs,
           viewport,
           extraHTTPHeaders: options.headers,
@@ -1129,10 +1130,16 @@ export class BrowserManager {
       // Profile uses persistent context for durable cookies/storage
       // Expand ~ to home directory since it won't be shell-expanded
       const profilePath = options.profile!.replace(/^~\//, os.homedir() + '/');
+      // If profileDirectory is set, add --profile-directory arg to select a specific
+      // profile sub-directory (e.g., 'Default', 'Profile 3') within the user-data-dir
+      const profileArgs = options.profileDirectory
+        ? [...(baseArgs ?? []), `--profile-directory=${options.profileDirectory}`]
+        : baseArgs;
       context = await launcher.launchPersistentContext(profilePath, {
         headless: options.headless ?? true,
         executablePath: options.executablePath,
-        args: baseArgs,
+        channel: options.channel,
+        args: profileArgs,
         viewport,
         extraHTTPHeaders: options.headers,
         userAgent: options.userAgent,
@@ -1145,6 +1152,7 @@ export class BrowserManager {
       this.browser = await launcher.launch({
         headless: options.headless ?? true,
         executablePath: options.executablePath,
+        channel: options.channel,
         args: baseArgs,
       });
       this.cdpEndpoint = null;

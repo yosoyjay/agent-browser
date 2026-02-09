@@ -199,6 +199,7 @@ fn main() {
         &flags.session,
         flags.headed,
         flags.executable_path.as_deref(),
+        flags.channel.as_deref(),
         &flags.extensions,
         flags.args.as_deref(),
         flags.user_agent.as_deref(),
@@ -207,6 +208,7 @@ fn main() {
         flags.ignore_https_errors,
         flags.allow_file_access,
         flags.profile.as_deref(),
+        flags.profile_directory.as_deref(),
         flags.state.as_deref(),
         flags.provider.as_deref(),
         flags.device.as_deref(),
@@ -232,6 +234,11 @@ fn main() {
             } else {
                 None
             },
+            if flags.cli_channel {
+                Some("--channel")
+            } else {
+                None
+            },
             if flags.cli_extensions {
                 Some("--extension")
             } else {
@@ -239,6 +246,11 @@ fn main() {
             },
             if flags.cli_profile {
                 Some("--profile")
+            } else {
+                None
+            },
+            if flags.cli_profile_directory {
+                Some("--profile-directory")
             } else {
                 None
             },
@@ -437,6 +449,16 @@ fn main() {
         // Add profile path if specified
         if let Some(ref profile_path) = flags.profile {
             cmd_obj.insert("profile".to_string(), json!(profile_path));
+        }
+
+        // Add channel if specified
+        if let Some(ref ch) = flags.channel {
+            cmd_obj.insert("channel".to_string(), json!(ch));
+        }
+
+        // Add profile directory if specified
+        if let Some(ref pd) = flags.profile_directory {
+            cmd_obj.insert("profileDirectory".to_string(), json!(pd));
         }
 
         // Add state path if specified
