@@ -2467,4 +2467,44 @@ mod tests {
         assert_eq!(cmd["action"], "launch");
         assert_eq!(cmd["cdpPort"], 1);
     }
+
+    // === Auth command tests ===
+
+    #[test]
+    fn test_auth_basic() {
+        let cmd =
+            parse_command(&args("auth https://internal.microsoft.com"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "auth");
+        assert_eq!(cmd["url"], "https://internal.microsoft.com");
+        assert!(cmd.get("timeout").is_none());
+    }
+
+    #[test]
+    fn test_auth_adds_https() {
+        let cmd = parse_command(&args("auth portal.microsoft.com"), &default_flags()).unwrap();
+        assert_eq!(cmd["action"], "auth");
+        assert_eq!(cmd["url"], "https://portal.microsoft.com");
+    }
+
+    #[test]
+    fn test_auth_with_timeout() {
+        let cmd = parse_command(
+            &args("auth https://example.com --timeout 60000"),
+            &default_flags(),
+        )
+        .unwrap();
+        assert_eq!(cmd["action"], "auth");
+        assert_eq!(cmd["url"], "https://example.com");
+        assert_eq!(cmd["timeout"], 60000);
+    }
+
+    #[test]
+    fn test_auth_missing_url() {
+        let result = parse_command(&args("auth"), &default_flags());
+        assert!(result.is_err());
+        assert!(matches!(
+            result.unwrap_err(),
+            ParseError::MissingArguments { .. }
+        ));
+    }
 }

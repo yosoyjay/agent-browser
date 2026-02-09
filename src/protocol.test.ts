@@ -1111,4 +1111,31 @@ describe('parseCommand', () => {
       }
     });
   });
+
+  describe('auth command', () => {
+    it('should parse auth command with url', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'auth', url: 'https://example.com' }));
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('auth');
+        expect((result.command as any).url).toBe('https://example.com');
+      }
+    });
+
+    it('should parse auth command with timeout', () => {
+      const result = parseCommand(
+        cmd({ id: '1', action: 'auth', url: 'https://example.com', timeout: 60000 })
+      );
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.command.action).toBe('auth');
+        expect((result.command as any).timeout).toBe(60000);
+      }
+    });
+
+    it('should reject auth without url', () => {
+      const result = parseCommand(cmd({ id: '1', action: 'auth' }));
+      expect(result.success).toBe(false);
+    });
+  });
 });
