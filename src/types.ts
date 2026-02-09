@@ -535,6 +535,13 @@ export interface DeviceListCommand extends BaseCommand {
   action: 'device_list';
 }
 
+// Authentication (interactive AAD login)
+export interface AuthCommand extends BaseCommand {
+  action: 'auth';
+  url: string;
+  timeout?: number;
+}
+
 // Video recording (Playwright native - requires launch-time setup)
 export interface VideoStartCommand extends BaseCommand {
   action: 'video_start';
@@ -947,7 +954,8 @@ export type Command =
   | InputKeyboardCommand
   | InputTouchCommand
   | SwipeCommand
-  | DeviceListCommand;
+  | DeviceListCommand
+  | AuthCommand;
 
 // Response types
 export interface SuccessResponse<T = unknown> {

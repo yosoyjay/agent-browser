@@ -699,6 +699,12 @@ const deviceListSchema = baseCommandSchema.extend({
   action: z.literal('device_list'),
 });
 
+const authSchema = baseCommandSchema.extend({
+  action: z.literal('auth'),
+  url: z.string().min(1),
+  timeout: z.number().positive().optional(),
+});
+
 const pressSchema = baseCommandSchema.extend({
   action: z.literal('press'),
   key: z.string().min(1),
@@ -921,6 +927,7 @@ const commandSchema = z.discriminatedUnion('action', [
   inputTouchSchema,
   swipeSchema,
   deviceListSchema,
+  authSchema,
 ]);
 
 // Parse result type

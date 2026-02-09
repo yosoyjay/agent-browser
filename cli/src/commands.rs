@@ -467,6 +467,36 @@ pub fn parse_command(args: &[String], flags: &Flags) -> Result<Value, ParseError
         // === Close ===
         "close" | "quit" | "exit" => Ok(json!({ "id": id, "action": "close" })),
 
+        // === Authentication ===
+        "auth" => {
+            let url = rest.get(0).ok_or_else(|| ParseError::MissingArguments {
+                context: "auth".to_string(),
+                usage: "auth <url> [--timeout <ms>]",
+            })?;
+            let url_lower = url.to_lowercase();
+            let url = if url_lower.starts_with("http://") || url_lower.starts_with("https://") {
+                url.to_string()
+            } else {
+                format!("https://{}", url)
+            };
+            let mut timeout: Option<u64> = None;
+            let mut i = 1;
+            while i < rest.len() {
+                if rest[i] == "--timeout" {
+                    if let Some(t) = rest.get(i + 1) {
+                        timeout = t.parse().ok();
+                        i += 1;
+                    }
+                }
+                i += 1;
+            }
+            let mut cmd = json!({ "id": id, "action": "auth", "url": url });
+            if let Some(t) = timeout {
+                cmd["timeout"] = json!(t);
+            }
+            Ok(cmd)
+        }
+
         // === Connect (CDP) ===
         "connect" => {
             let endpoint = rest.first().ok_or_else(|| ParseError::MissingArguments {

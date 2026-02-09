@@ -2,6 +2,7 @@ import type { Page, Frame } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserManager, ScreencastFrame } from './browser.js';
+import { AAD_DOMAINS } from './browser.js';
 import { getAppDir } from './daemon.js';
 import type {
   Command,
@@ -107,6 +108,7 @@ import type {
   RecordingStartCommand,
   RecordingStopCommand,
   RecordingRestartCommand,
+  AuthCommand,
   NavigateData,
   ScreenshotData,
   EvaluateData,
@@ -455,6 +457,8 @@ export async function executeCommand(command: Command, browser: BrowserManager):
         return await handleRecordingStop(command, browser);
       case 'recording_restart':
         return await handleRecordingRestart(command, browser);
+      case 'auth':
+        return await handleAuth(command, browser);
       default: {
         // TypeScript narrows to never here, but we handle it for safety
         const unknownCommand = command as { id: string; action: string };
@@ -2042,4 +2046,51 @@ async function handleRecordingRestart(
     previousPath: result.previousPath,
     stopped: result.stopped,
   });
+}
+
+function isAADUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname;
+    return AAD_DOMAINS.some((domain) => hostname === domain || hostname.endsWith('.' + domain));
+  } catch {
+    return false;
+  }
+}
+
+async function handleAuth(command: AuthCommand, browser: BrowserManager): Promise<Response> {
+  // Auth requires a persistent profile to store cookies
+  if (!browser.hasPersistentProfile()) {
+    return errorResponse(
+      command.id,
+      'Auth requires a persistent profile. Use --profile <path> to specify one.'
+    );
+  }
+
+  // If browser is headless, relaunch headed for interactive login
+  if (browser.isHeadlessMode()) {
+    await browser.relaunchHeaded();
+  }
+
+  const page = browser.getPage();
+  const timeout = command.timeout ?? 120000;
+
+  // Navigate to the target URL
+  await page.goto(command.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+  const currentUrl = page.url();
+
+  // Check if we're already on the target (no AAD redirect needed)
+  if (!isAADUrl(currentUrl)) {
+    return successResponse(command.id, { url: currentUrl, authenticated: true });
+  }
+
+  // We're on an AAD login page -- print info and wait for user to complete login
+  process.stderr.write(`Redirected to: ${currentUrl}\n`);
+  process.stderr.write('Complete login in the browser window...\n');
+
+  // Build a URL predicate that waits until we leave all AAD domains
+  await page.waitForURL((url) => !isAADUrl(url.toString()), { timeout });
+
+  const finalUrl = page.url();
+  return successResponse(command.id, { url: finalUrl, authenticated: true });
 }
