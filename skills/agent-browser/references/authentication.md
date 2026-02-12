@@ -10,6 +10,7 @@ Login flows, session persistence, OAuth, 2FA, and authenticated browsing.
 - [Saving Authentication State](#saving-authentication-state)
 - [Restoring Authentication](#restoring-authentication)
 - [Azure AD / Corporate SSO](#azure-ad--corporate-sso)
+- [AIP-Protected PDFs](#aip-protected-pdfs-microsoft-purview--azure-information-protection)
 - [OAuth / SSO Flows](#oauth--sso-flows)
 - [Two-Factor Authentication](#two-factor-authentication)
 - [HTTP Basic Auth](#http-basic-auth)
@@ -194,6 +195,65 @@ agent-browser snapshot -i
 ```
 
 `--profile` maps to Chromium's `--user-data-dir` (the parent directory); `--profile-directory` selects the sub-directory (e.g., `Default`, `Profile 3`).
+
+## AIP-Protected PDFs (Microsoft Purview / Azure Information Protection)
+
+AIP/MIP-protected PDFs use a separate in-viewer decryption layer that is independent of AAD web cookies. Even with `setup-auth` completed, opening an AIP PDF will show a "Sign in to open this file" dialog the first time. This dialog runs inside Edge's native PDF viewer and does **not** expose DOM elements -- `snapshot -i` returns nothing, and `click`/`find` commands cannot target the Sign In button.
+
+### Workflow
+
+```bash
+# Prerequisite: setup-auth must be completed first
+agent-browser setup-auth https://login.microsoftonline.com
+
+# Open the protected PDF using the setup-auth session
+agent-browser --session setup-auth open "file:///path/to/protected.pdf"
+agent-browser --session setup-auth wait 3000
+agent-browser --session setup-auth screenshot
+
+# Check the screenshot:
+# - If "Sign in to open this file" dialog appears, the user must
+#   click Sign In manually in the headed browser window and complete
+#   any MFA prompts. Wait for the PDF content to render.
+# - If the PDF renders directly, auth was cached from a prior session.
+
+# Once PDF is visible, extract text via clipboard
+agent-browser --session setup-auth press "Meta+a"   # Select all
+agent-browser --session setup-auth wait 500
+agent-browser --session setup-auth press "Meta+c"   # Copy
+
+# Read from clipboard (macOS)
+pbpaste > extracted_text.txt
+```
+
+### Session persistence
+
+After the first manual sign-in, subsequent AIP PDFs opened in the same `setup-auth` session do not require re-authentication. The AIP decryption token is cached for the duration of the Edge session.
+
+```bash
+# Second PDF -- opens immediately, no sign-in prompt
+agent-browser --session setup-auth open "file:///path/to/another.pdf"
+agent-browser --session setup-auth wait 3000
+agent-browser --session setup-auth press "Meta+a"
+agent-browser --session setup-auth wait 500
+agent-browser --session setup-auth press "Meta+c"
+```
+
+### Limitations and workarounds
+
+| Issue | Workaround |
+|---|---|
+| `snapshot -i` returns no elements | Use keyboard shortcuts (`Meta+a`, `Meta+c`, `press PageDown`) |
+| `scroll down` does not work | Use `press PageDown` or `press End` to navigate pages |
+| `get text body` returns empty | Use clipboard: `Meta+a` + `Meta+c`, then `pbpaste` |
+| Sign-in dialog not clickable | User must manually click Sign In in the headed browser |
+| `--allow-file-access` flag | Not needed when using `--session setup-auth` (Edge profile handles file access) |
+
+### Troubleshooting
+
+- **PDF shows "Sign in" on every open**: The `setup-auth` session may have been closed. Reopen it and sign in again.
+- **Clipboard is empty after copy**: The PDF may still be loading. Increase the wait time after opening.
+- **Multi-page extraction**: `Meta+a` + `Meta+c` captures all pages at once. No need to navigate page by page.
 
 ## OAuth / SSO Flows
 

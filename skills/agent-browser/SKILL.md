@@ -150,6 +150,44 @@ agent-browser --allow-file-access open file:///path/to/page.html
 agent-browser screenshot output.png
 ```
 
+### AIP-Protected PDFs (Microsoft Purview / Azure Information Protection)
+
+AIP-protected PDFs require Edge with corporate auth. The PDF viewer's sign-in dialog does not expose DOM elements to snapshot/click, so the user must complete the initial sign-in manually. After the first sign-in, subsequent AIP PDFs in the same session open without re-authentication.
+
+```bash
+# 1. Ensure Edge auth is set up (skip if already done)
+agent-browser setup-auth https://login.microsoftonline.com
+
+# 2. Open the AIP-protected PDF using the setup-auth session
+agent-browser --session setup-auth open "file:///path/to/protected.pdf"
+agent-browser --session setup-auth wait 3000
+agent-browser --session setup-auth screenshot
+
+# 3. If "Sign in to open this file" dialog appears:
+#    - The user must click Sign In manually in the browser window
+#    - Wait for the PDF to render, then continue
+
+# 4. Extract text via clipboard (Cmd+A, Cmd+C)
+agent-browser --session setup-auth press "Meta+a"
+agent-browser --session setup-auth wait 500
+agent-browser --session setup-auth press "Meta+c"
+# Text is now on the clipboard; use `pbpaste` to read it
+
+# 5. Subsequent AIP PDFs reuse the same auth -- no sign-in needed
+agent-browser --session setup-auth open "file:///path/to/another-protected.pdf"
+agent-browser --session setup-auth wait 3000
+agent-browser --session setup-auth press "Meta+a"
+agent-browser --session setup-auth wait 500
+agent-browser --session setup-auth press "Meta+c"
+```
+
+**Key notes:**
+- Always use `--session setup-auth` (not the default session) for AIP PDFs
+- The AIP sign-in is separate from AAD web auth -- Edge profile cookies alone are not sufficient
+- `snapshot -i` returns no elements inside the PDF viewer; use keyboard shortcuts instead
+- `scroll` does not work in Edge's PDF viewer; use `press PageDown` or `press End` to navigate
+- On macOS, use `pbpaste` to read clipboard contents after `Meta+c`
+
 ### iOS Simulator (Mobile Safari)
 
 ```bash
