@@ -19,7 +19,9 @@ use libc;
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::CloseHandle;
 #[cfg(windows)]
-use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+};
 
 use commands::{gen_id, parse_command, ParseError};
 use connection::{cleanup_stale_files, daemon_ready, ensure_daemon, get_socket_dir, is_daemon_running, send_command};
@@ -175,6 +177,17 @@ fn shutdown_existing_daemon(session: &str) -> bool {
     if let Some(pid) = pid {
         unsafe {
             libc::kill(pid, libc::SIGTERM);
+        }
+    }
+
+    #[cfg(windows)]
+    if let Some(pid) = pid {
+        unsafe {
+            let handle = OpenProcess(PROCESS_TERMINATE, 0, pid as u32);
+            if handle != 0 {
+                TerminateProcess(handle, 1);
+                CloseHandle(handle);
+            }
         }
     }
 
