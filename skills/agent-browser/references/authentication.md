@@ -95,6 +95,8 @@ The `auth` command automatically:
 4. Waits for login + MFA completion (default timeout: 120 seconds)
 5. Confirms authentication and returns the final URL
 
+> **Note**: On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals. Use `setup-auth` instead -- it automatically uses Microsoft Edge with the correct device enrollment and SSO extensions.
+
 ### Headless use after login
 
 ```bash

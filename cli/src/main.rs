@@ -304,9 +304,12 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
                 println!("When done, press Enter here to save and continue.");
                 println!();
 
-                // Wait for the user to press Enter
+                // Wait for the user to press Enter (or EOF if stdin is piped)
                 let mut input = String::new();
-                let _ = std::io::stdin().read_line(&mut input);
+                if std::io::stdin().read_line(&mut input).unwrap_or(0) == 0 {
+                    eprintln!("Warning: stdin closed before Enter was pressed. Browser may close before login completes.");
+                    eprintln!("Run this command in an interactive terminal for best results.");
+                }
 
                 // Close the browser and daemon
                 let close_cmd = json!({

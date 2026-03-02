@@ -1582,6 +1582,35 @@ Examples:
 "##
         }
 
+        // === Auth ===
+        "auth" => {
+            r##"
+agent-browser auth - Interactive Azure AD / Entra ID login
+
+Usage: agent-browser --profile <path> auth <url> [--timeout <ms>]
+
+Opens a headed browser, navigates to the URL, and waits for the user to
+complete AAD login (including MFA). Cookies are saved to the persistent
+profile for subsequent headless use.
+
+Requires --profile (or AGENT_BROWSER_PROFILE) to persist cookies.
+
+Arguments:
+  url                    URL that triggers AAD redirect
+  --timeout <ms>         Max wait for login completion (default: 120000)
+
+Notes:
+  On managed/corporate devices, AAD Conditional Access may reject logins
+  from Playwright's bundled Chromium. Use setup-auth instead, which
+  automatically uses Microsoft Edge with the correct device signals.
+
+Examples:
+  agent-browser --profile ~/.corp-profile auth https://internal.example.com
+  agent-browser --channel msedge --profile ~/.corp-profile auth https://portal.microsoft.com
+  agent-browser --profile ~/.corp-profile auth https://example.com --timeout 60000
+"##
+        }
+
         // === Connect ===
         "connect" => {
             r##"
@@ -1787,7 +1816,7 @@ Options:
   --executable-path <path>   Custom browser executable (or AGENT_BROWSER_EXECUTABLE_PATH)
   --extension <path>         Load browser extensions (repeatable)
   --args <args>              Browser launch args, newline separated (or AGENT_BROWSER_ARGS)
-                             e.g., --args "--no-sandbox"
+                             e.g., --args $'--no-sandbox\n--disable-gpu'
   --user-agent <ua>          Custom User-Agent (or AGENT_BROWSER_USER_AGENT)
   --proxy <server>           Proxy server URL (or AGENT_BROWSER_PROXY)
                              e.g., --proxy "http://user:pass@127.0.0.1:7890"
