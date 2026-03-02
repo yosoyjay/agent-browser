@@ -2074,22 +2074,26 @@ async function handleAuth(command: AuthCommand, browser: BrowserManager): Promis
   const page = browser.getPage();
   const timeout = command.timeout ?? 120000;
 
-  // Navigate to the target URL
-  await page.goto(command.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  // Navigate to the target URL -- use 'load' so the page's JS can run and
+  // potentially redirect to AAD before we check the URL.
+  await page.goto(command.url, { waitUntil: 'load', timeout: 30000 });
 
   const currentUrl = page.url();
 
-  // Check if we're already on the target (no AAD redirect needed)
-  if (!isAADUrl(currentUrl)) {
-    return successResponse(command.id, { url: currentUrl, authenticated: true });
+  if (isAADUrl(currentUrl)) {
+    // We're on an AAD login page -- wait for user to complete login
+    process.stderr.write(`Redirected to: ${currentUrl}\n`);
+    process.stderr.write('Complete login in the browser window...\n');
+
+    await page.waitForURL((url) => !isAADUrl(url.toString()), { timeout });
   }
 
-  // We're on an AAD login page -- print info and wait for user to complete login
-  process.stderr.write(`Redirected to: ${currentUrl}\n`);
-  process.stderr.write('Complete login in the browser window...\n');
-
-  // Build a URL predicate that waits until we leave all AAD domains
-  await page.waitForURL((url) => !isAADUrl(url.toString()), { timeout });
+  // Wait for the target page to fully load and establish its session cookies.
+  // Without this, the browser may close before cookies are flushed to disk.
+  await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {
+    // networkidle may not fire on pages with persistent connections (e.g., WebSockets);
+    // a best-effort wait is acceptable here.
+  });
 
   const finalUrl = page.url();
   return successResponse(command.id, { url: finalUrl, authenticated: true });
