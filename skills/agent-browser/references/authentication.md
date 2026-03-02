@@ -136,7 +136,7 @@ The `setup-auth` command:
 1. Detects your Edge installation
 2. Creates a dedicated profile directory at `~/.agent-browser/edge-profile`
 3. Saves configuration to `~/.agent-browser/config.json`
-4. Launches Edge with `--session setup-auth` for interactive login
+4. Opens Edge in a dedicated `setup-auth` session for interactive login
 
 The saved configuration persists in `~/.agent-browser/config.json`. No additional flags are needed for subsequent commands.
 

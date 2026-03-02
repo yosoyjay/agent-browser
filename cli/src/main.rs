@@ -163,9 +163,22 @@ fn shutdown_existing_daemon(session: &str) -> bool {
         }
     }
 
-    // Graceful close didn't work (or daemon wasn't ready) -- clean up stale files
-    // so ensure_daemon won't try to reuse it
+    // Graceful close didn't work (or daemon wasn't ready) -- read the PID
+    // before cleanup removes the file, then SIGTERM the orphaned process.
+    let pid_path = get_socket_dir().join(format!("{}.pid", session));
+    let pid = fs::read_to_string(&pid_path)
+        .ok()
+        .and_then(|s| s.trim().parse::<i32>().ok());
+
     cleanup_stale_files(session);
+
+    #[cfg(unix)]
+    if let Some(pid) = pid {
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+    }
+
     true
 }
 

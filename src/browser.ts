@@ -2013,16 +2013,6 @@ export class BrowserManager {
   }
 
   /**
-   * Get the current browser context
-   */
-  getContext(): BrowserContext {
-    if (this.contexts.length === 0) {
-      throw new Error('Browser not launched. Call launch first.');
-    }
-    return this.contexts[this.contexts.length - 1];
-  }
-
-  /**
    * Relaunch the browser in headed mode, preserving the same profile and options.
    * Used by the auth command to enable interactive login.
    */
