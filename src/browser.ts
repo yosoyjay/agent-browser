@@ -123,12 +123,17 @@ function copyProfileEssentials(src: string, dest: string, profileDirectory?: str
     // Copy all top-level entries with filtering
     for (const entry of readdirSync(src, { withFileTypes: true })) {
       if (entry.name === 'Local State') continue; // already copied
+      if (entry.isSymbolicLink()) continue; // skip broken symlinks
       const srcEntry = path.join(src, entry.name);
       const destEntry = path.join(dest, entry.name);
       if (entry.isDirectory()) {
         copyDirFiltered(srcEntry, destEntry);
       } else {
-        cpSync(srcEntry, destEntry);
+        try {
+          cpSync(srcEntry, destEntry);
+        } catch {
+          // Skip files that can't be copied
+        }
       }
     }
   }
@@ -145,8 +150,16 @@ function copyDirFiltered(src: string, dest: string): void {
     if (entry.isDirectory()) {
       if (PROFILE_SKIP_DIRS.has(entry.name)) continue;
       copyDirFiltered(srcEntry, destEntry);
+    } else if (entry.isSymbolicLink()) {
+      // Skip symlinks -- browser profiles contain broken symlinks
+      // (e.g., RunningChromeVersion) that cause cpSync to fail
+      continue;
     } else {
-      cpSync(srcEntry, destEntry);
+      try {
+        cpSync(srcEntry, destEntry);
+      } catch {
+        // Skip files that can't be copied (broken symlinks, locked files, etc.)
+      }
     }
   }
 }
