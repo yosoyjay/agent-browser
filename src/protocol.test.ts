@@ -1085,33 +1085,6 @@ describe('parseCommand', () => {
     });
   });
 
-  describe('launch with profileDirectory', () => {
-    it('should parse launch command with profileDirectory', () => {
-      const result = parseCommand(
-        cmd({
-          id: '1',
-          action: 'launch',
-          profile: '/path/to/edge',
-          profileDirectory: 'Profile 3',
-        })
-      );
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.command.action).toBe('launch');
-        expect((result.command as any).profile).toBe('/path/to/edge');
-        expect((result.command as any).profileDirectory).toBe('Profile 3');
-      }
-    });
-
-    it('should parse launch with profileDirectory alone', () => {
-      const result = parseCommand(cmd({ id: '1', action: 'launch', profileDirectory: 'Default' }));
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect((result.command as any).profileDirectory).toBe('Default');
-      }
-    });
-  });
-
   describe('auth command', () => {
     it('should parse auth command with url', () => {
       const result = parseCommand(cmd({ id: '1', action: 'auth', url: 'https://example.com' }));

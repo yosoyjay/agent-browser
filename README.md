@@ -331,7 +331,6 @@ The `-C` flag is useful for modern web apps that use custom clickable elements (
 |--------|-------------|
 | `--session <name>` | Use isolated session (or `AGENT_BROWSER_SESSION` env) |
 | `--profile <path>` | Persistent browser profile directory (or `AGENT_BROWSER_PROFILE` env) |
-| `--profile-directory <name>` | Profile sub-directory within `--profile` (or `AGENT_BROWSER_PROFILE_DIRECTORY` env) |
 | `--headers <json>` | Set HTTP headers scoped to the URL's origin |
 | `--channel <name>` | Browser channel: `msedge`, `chrome`, etc. (or `AGENT_BROWSER_CHANNEL` env) |
 | `--executable-path <path>` | Custom browser executable (or `AGENT_BROWSER_EXECUTABLE_PATH` env) |
@@ -621,18 +620,18 @@ ls ~/Library/Application\ Support/Microsoft\ Edge/ | grep -E "^(Default|Profile)
 # Close Edge, then authenticate using the real profile
 agent-browser --channel msedge \
   --profile "~/Library/Application Support/Microsoft Edge" \
-  --profile-directory "Profile 3" \
+  --args "--profile-directory=Profile 3" \
   auth https://internal.example.com
 
 # Subsequent headless access with the same flags
 agent-browser --channel msedge \
   --profile "~/Library/Application Support/Microsoft Edge" \
-  --profile-directory "Profile 3" \
+  --args "--profile-directory=Profile 3" \
   open https://internal.example.com
 agent-browser snapshot -i
 ```
 
-The `--profile` flag maps to Chromium's `--user-data-dir` (the parent directory), while `--profile-directory` selects the sub-directory (e.g., `Default`, `Profile 3`).
+The `--profile` flag maps to Chromium's `--user-data-dir` (the parent directory). To select a specific sub-directory (e.g., `Default`, `Profile 3`), pass it via `--args`.
 
 ## CDP Mode
 

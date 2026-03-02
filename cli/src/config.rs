@@ -8,11 +8,6 @@ pub struct Config {
     pub channel: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
-    #[serde(
-        rename = "profileDirectory",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub profile_directory: Option<String>,
 }
 
 /// Get the config file path: ~/.agent-browser/config.json
@@ -117,7 +112,6 @@ mod tests {
         let config = Config {
             channel: Some("msedge".to_string()),
             profile: Some("/home/user/.agent-browser/edge-profile".to_string()),
-            profile_directory: None,
         };
 
         let json = serde_json::to_string_pretty(&config).unwrap();
@@ -129,7 +123,6 @@ mod tests {
             loaded.profile.as_deref(),
             Some("/home/user/.agent-browser/edge-profile")
         );
-        assert!(loaded.profile_directory.is_none());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -140,7 +133,6 @@ mod tests {
         let config: Config = serde_json::from_str(json).unwrap();
         assert_eq!(config.channel.as_deref(), Some("msedge"));
         assert!(config.profile.is_none());
-        assert!(config.profile_directory.is_none());
     }
 
     #[test]
@@ -149,7 +141,6 @@ mod tests {
         let config: Config = serde_json::from_str(json).unwrap();
         assert!(config.channel.is_none());
         assert!(config.profile.is_none());
-        assert!(config.profile_directory.is_none());
     }
 
     #[test]
@@ -157,30 +148,10 @@ mod tests {
         let config = Config {
             channel: Some("msedge".to_string()),
             profile: None,
-            profile_directory: None,
         };
         let json = serde_json::to_string(&config).unwrap();
         assert!(json.contains("channel"));
         assert!(!json.contains("profile"));
-        assert!(!json.contains("profileDirectory"));
-    }
-
-    #[test]
-    fn test_config_profile_directory_rename() {
-        // Verify camelCase serialization
-        let config = Config {
-            channel: None,
-            profile: None,
-            profile_directory: Some("AgentBrowser".to_string()),
-        };
-        let json = serde_json::to_string(&config).unwrap();
-        assert!(json.contains("profileDirectory"));
-        assert!(!json.contains("profile_directory"));
-
-        // Verify camelCase deserialization
-        let json = r#"{"profileDirectory": "Test"}"#;
-        let loaded: Config = serde_json::from_str(json).unwrap();
-        assert_eq!(loaded.profile_directory.as_deref(), Some("Test"));
     }
 
     #[test]

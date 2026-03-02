@@ -185,18 +185,18 @@ for name, info in data.get('profile', {}).get('info_cache', {}).items():
 # Close Edge, then run interactive auth with the real profile
 agent-browser --channel msedge \
   --profile "~/Library/Application Support/Microsoft Edge" \
-  --profile-directory "Profile 3" \
+  --args "--profile-directory=Profile 3" \
   auth https://internal.example.com
 
 # Headless access after auth
 agent-browser --channel msedge \
   --profile "~/Library/Application Support/Microsoft Edge" \
-  --profile-directory "Profile 3" \
+  --args "--profile-directory=Profile 3" \
   open https://internal.example.com
 agent-browser snapshot -i
 ```
 
-`--profile` maps to Chromium's `--user-data-dir` (the parent directory); `--profile-directory` selects the sub-directory (e.g., `Default`, `Profile 3`).
+`--profile` maps to Chromium's `--user-data-dir` (the parent directory). To select a specific sub-directory (e.g., `Default`, `Profile 3`), pass it via `--args`.
 
 ## AIP-Protected PDFs (Microsoft Purview / Azure Information Protection)
 

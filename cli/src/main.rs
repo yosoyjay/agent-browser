@@ -135,7 +135,6 @@ fn build_setup_auth_config(profile_path: &str) -> config::Config {
     config::Config {
         channel: Some("msedge".to_string()),
         profile: Some(profile_path.to_string()),
-        profile_directory: None,
     }
 }
 
@@ -274,7 +273,6 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
             false,
             false,
             Some(&profile_path),
-            None,
             None,
             None,
             None,
@@ -437,7 +435,6 @@ fn main() {
         flags.ignore_https_errors,
         flags.allow_file_access,
         flags.profile.as_deref(),
-        flags.profile_directory.as_deref(),
         flags.state.as_deref(),
         flags.provider.as_deref(),
         flags.device.as_deref(),
@@ -475,11 +472,6 @@ fn main() {
             },
             if flags.cli_profile {
                 Some("--profile")
-            } else {
-                None
-            },
-            if flags.cli_profile_directory {
-                Some("--profile-directory")
             } else {
                 None
             },
@@ -685,11 +677,6 @@ fn main() {
             cmd_obj.insert("channel".to_string(), json!(ch));
         }
 
-        // Add profile directory if specified
-        if let Some(ref pd) = flags.profile_directory {
-            cmd_obj.insert("profileDirectory".to_string(), json!(pd));
-        }
-
         // Add state path if specified
         if let Some(ref state_path) = flags.state {
             cmd_obj.insert("storageState".to_string(), json!(state_path));
@@ -844,6 +831,5 @@ mod tests {
         let cfg = build_setup_auth_config("/home/user/.agent-browser/edge-profile");
         assert_eq!(cfg.channel.as_deref(), Some("msedge"));
         assert_eq!(cfg.profile.as_deref(), Some("/home/user/.agent-browser/edge-profile"));
-        assert!(cfg.profile_directory.is_none());
     }
 }

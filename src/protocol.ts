@@ -48,7 +48,6 @@ const launchSchema = baseCommandSchema.extend({
   provider: z.string().optional(),
   ignoreHTTPSErrors: z.boolean().optional(),
   profile: z.string().optional(),
-  profileDirectory: z.string().optional(),
   storageState: z.string().optional(),
 });
 

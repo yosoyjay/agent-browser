@@ -21,13 +21,11 @@ pub struct Flags {
     pub ignore_https_errors: bool,
     pub allow_file_access: bool,
     pub channel: Option<String>,
-    pub profile_directory: Option<String>,
     pub device: Option<String>,
 
     // Track which launch-time options were explicitly passed via CLI
     // (as opposed to being set only via environment variables)
     pub cli_channel: bool,
-    pub cli_profile_directory: bool,
     pub cli_executable_path: bool,
     pub cli_extensions: bool,
     pub cli_profile: bool,
@@ -70,11 +68,9 @@ pub fn parse_flags(args: &[String]) -> Flags {
         ignore_https_errors: false,
         allow_file_access: env::var("AGENT_BROWSER_ALLOW_FILE_ACCESS").is_ok(),
         channel: env::var("AGENT_BROWSER_CHANNEL").ok(),
-        profile_directory: env::var("AGENT_BROWSER_PROFILE_DIRECTORY").ok(),
         device: env::var("AGENT_BROWSER_IOS_DEVICE").ok(),
         // Track CLI-passed flags (default false, set to true when flag is passed)
         cli_channel: false,
-        cli_profile_directory: false,
         cli_executable_path: false,
         cli_extensions: false,
         cli_profile: false,
@@ -93,9 +89,6 @@ pub fn parse_flags(args: &[String]) -> Flags {
         }
         if flags.profile.is_none() {
             flags.profile = cfg.profile;
-        }
-        if flags.profile_directory.is_none() {
-            flags.profile_directory = cfg.profile_directory;
         }
     }
 
@@ -149,13 +142,6 @@ pub fn parse_flags(args: &[String]) -> Flags {
                 if let Some(s) = args.get(i + 1) {
                     flags.profile = Some(s.clone());
                     flags.cli_profile = true;
-                    i += 1;
-                }
-            }
-            "--profile-directory" => {
-                if let Some(s) = args.get(i + 1) {
-                    flags.profile_directory = Some(s.clone());
-                    flags.cli_profile_directory = true;
                     i += 1;
                 }
             }
@@ -240,7 +226,6 @@ pub fn clean_args(args: &[String]) -> Vec<String> {
         "--cdp",
         "--extension",
         "--profile",
-        "--profile-directory",
         "--state",
         "--proxy",
         "--proxy-bypass",
@@ -450,52 +435,5 @@ mod tests {
     fn test_channel_not_set_without_flag() {
         let flags = parse_flags(&args("snapshot"));
         assert!(!flags.cli_channel);
-    }
-
-    #[test]
-    fn test_parse_profile_directory_flag() {
-        let flags = parse_flags(&args("--profile-directory Default open example.com"));
-        assert_eq!(flags.profile_directory, Some("Default".to_string()));
-        assert!(flags.cli_profile_directory);
-    }
-
-    #[test]
-    fn test_parse_profile_directory_flag_no_value() {
-        let flags = parse_flags(&args("--profile-directory"));
-        assert!(!flags.cli_profile_directory);
-    }
-
-    #[test]
-    fn test_clean_args_removes_profile_directory() {
-        let cleaned = clean_args(&args(
-            "--profile-directory Default open example.com",
-        ));
-        assert_eq!(cleaned, vec!["open", "example.com"]);
-    }
-
-    #[test]
-    fn test_profile_directory_not_set_without_flag() {
-        let flags = parse_flags(&args("snapshot"));
-        assert!(!flags.cli_profile_directory);
-    }
-
-    #[test]
-    fn test_profile_and_profile_directory_together() {
-        let input: Vec<String> = vec![
-            "--profile".to_string(),
-            "/path/to/edge".to_string(),
-            "--profile-directory".to_string(),
-            "Profile 3".to_string(),
-            "open".to_string(),
-            "example.com".to_string(),
-        ];
-        let flags = parse_flags(&input);
-        assert_eq!(flags.profile, Some("/path/to/edge".to_string()));
-        assert_eq!(flags.profile_directory, Some("Profile 3".to_string()));
-        assert!(flags.cli_profile);
-        assert!(flags.cli_profile_directory);
-
-        let clean = clean_args(&input);
-        assert_eq!(clean, vec!["open", "example.com"]);
     }
 }

@@ -121,19 +121,37 @@ agent-browser state load <path>       # Load auth state`} />
 agent-browser forward                 # Go forward
 agent-browser reload                  # Reload page`} />
 
+        <h2>Sessions</h2>
+        <CodeBlock code={`agent-browser session                 # Show current session name
+agent-browser session list            # List active sessions`} />
+
+        <h2>Setup</h2>
+        <CodeBlock code={`agent-browser install                 # Install browser binaries
+agent-browser install --with-deps     # Also install system dependencies (Linux)
+agent-browser setup-auth [url]        # Set up corporate (AAD) authentication`} />
+
+        <h2>Authentication</h2>
+        <CodeBlock code={`agent-browser auth <url>              # Interactive login at URL (headed)`} />
+
         <h2>Global options</h2>
         <CodeBlock code={`--session <name>         # Isolated browser session
 --profile <path>         # Persistent browser profile directory
+--channel <name>         # Browser channel (msedge, chrome, etc.)
+--state <path>           # Load storage state from JSON file
 --headed                 # Show browser window (not headless)
 --cdp <port>             # Connect via Chrome DevTools Protocol
+-p, --provider <name>    # Browser provider (ios, browserbase, kernel, browseruse)
 --executable-path <path> # Custom browser executable
+--extension <path>       # Load browser extension (repeatable)
 --args <args>            # Browser launch args (newline separated)
 --user-agent <ua>        # Custom User-Agent string
 --proxy <url>            # Proxy server URL
+--proxy-bypass <hosts>   # Bypass proxy for these hosts
 --headers <json>         # HTTP headers scoped to URL's origin
 --ignore-https-errors    # Ignore HTTPS certificate errors
 --allow-file-access      # Allow file:// URLs to access local files (Chromium only)
 --json                   # JSON output (for scripts)
+--full, -f               # Full page screenshot
 --debug                  # Debug output`} />
 
         <h2>Local files</h2>

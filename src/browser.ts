@@ -97,14 +97,12 @@ const PROFILE_SKIP_DIRS = new Set([
 /**
  * Copy only authentication-essential files from a Chromium user-data-dir.
  *
- * If `profileDirectory` is specified (e.g., "Default", "Profile 3"), only that
- * sub-directory is copied (minus heavyweight caches). Otherwise all top-level
- * entries are copied with the same filtering.
+ * All top-level entries are copied with filtering to skip heavyweight caches.
  *
  * `Local State` at the user-data-dir root is always copied because Chromium
  * needs it for profile selection.
  */
-function copyProfileEssentials(src: string, dest: string, profileDirectory?: string): void {
+function copyProfileEssentials(src: string, dest: string): void {
   mkdirSync(dest, { recursive: true });
 
   // Always copy top-level Local State
@@ -113,27 +111,19 @@ function copyProfileEssentials(src: string, dest: string, profileDirectory?: str
     cpSync(localStatePath, path.join(dest, 'Local State'));
   }
 
-  if (profileDirectory) {
-    // Copy only the specified profile sub-directory with filtering
-    const profileSrc = path.join(src, profileDirectory);
-    if (existsSync(profileSrc)) {
-      copyDirFiltered(profileSrc, path.join(dest, profileDirectory));
-    }
-  } else {
-    // Copy all top-level entries with filtering
-    for (const entry of readdirSync(src, { withFileTypes: true })) {
-      if (entry.name === 'Local State') continue; // already copied
-      if (entry.isSymbolicLink()) continue; // skip broken symlinks
-      const srcEntry = path.join(src, entry.name);
-      const destEntry = path.join(dest, entry.name);
-      if (entry.isDirectory()) {
-        copyDirFiltered(srcEntry, destEntry);
-      } else {
-        try {
-          cpSync(srcEntry, destEntry);
-        } catch {
-          // Skip files that can't be copied
-        }
+  // Copy all top-level entries with filtering
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    if (entry.name === 'Local State') continue; // already copied
+    if (entry.isSymbolicLink()) continue; // skip broken symlinks
+    const srcEntry = path.join(src, entry.name);
+    const destEntry = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirFiltered(srcEntry, destEntry);
+    } else {
+      try {
+        cpSync(srcEntry, destEntry);
+      } catch {
+        // Skip files that can't be copied
       }
     }
   }
@@ -1279,18 +1269,13 @@ export class BrowserManager {
           if (existsSync(isolatedDir)) {
             rmSync(isolatedDir, { recursive: true, force: true });
           }
-          copyProfileEssentials(profilePath, isolatedDir, options.profileDirectory);
+          copyProfileEssentials(profilePath, isolatedDir);
           writeFileSync(path.join(isolatedDir, '.agent-browser-source'), profilePath);
         }
         launchDir = isolatedDir;
         this.isolatedProfileDir = isolatedDir;
       }
 
-      // If profileDirectory is set, add --profile-directory arg to select a specific
-      // profile sub-directory (e.g., 'Default', 'Profile 3') within the user-data-dir
-      const profileArgs = options.profileDirectory
-        ? [...(baseArgs ?? []), `--profile-directory=${options.profileDirectory}`]
-        : baseArgs;
       // Remove stale Chromium lock files that prevent relaunch after a crash
       for (const lockFile of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
         const lockPath = path.join(launchDir, lockFile);
@@ -1304,7 +1289,7 @@ export class BrowserManager {
         headless: options.headless ?? true,
         executablePath: options.executablePath,
         channel: options.channel,
-        args: profileArgs,
+        args: baseArgs,
         viewport,
         extraHTTPHeaders: options.headers,
         userAgent: options.userAgent,

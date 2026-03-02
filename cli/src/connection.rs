@@ -216,7 +216,6 @@ pub fn ensure_daemon(
     ignore_https_errors: bool,
     allow_file_access: bool,
     profile: Option<&str>,
-    profile_directory: Option<&str>,
     state: Option<&str>,
     provider: Option<&str>,
     device: Option<&str>,
@@ -352,10 +351,6 @@ pub fn ensure_daemon(
             cmd.env("AGENT_BROWSER_PROFILE", prof);
         }
 
-        if let Some(pd) = profile_directory {
-            cmd.env("AGENT_BROWSER_PROFILE_DIRECTORY", pd);
-        }
-
         if let Some(st) = state {
             cmd.env("AGENT_BROWSER_STATE", st);
         }
@@ -437,10 +432,6 @@ pub fn ensure_daemon(
 
         if let Some(prof) = profile {
             cmd.env("AGENT_BROWSER_PROFILE", prof);
-        }
-
-        if let Some(pd) = profile_directory {
-            cmd.env("AGENT_BROWSER_PROFILE_DIRECTORY", pd);
         }
 
         if let Some(st) = state {

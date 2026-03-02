@@ -19,7 +19,6 @@ export interface LaunchCommand extends BaseCommand {
   cdpUrl?: string;
   extensions?: string[];
   profile?: string; // Path to persistent browser profile directory
-  profileDirectory?: string; // Profile sub-directory within profile (e.g., 'Default', 'Profile 3')
   storageState?: string; // Path to storage state JSON file
   proxy?: {
     server: string;

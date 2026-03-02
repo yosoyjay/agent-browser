@@ -58,6 +58,14 @@ agent-browser --cdp "ws://localhost:9222/devtools/browser/abc123" open example.c
               <td>Persistent browser profile directory</td>
             </tr>
             <tr>
+              <td><code>--channel &lt;name&gt;</code></td>
+              <td>Browser channel (msedge, chrome, etc.)</td>
+            </tr>
+            <tr>
+              <td><code>--state &lt;path&gt;</code></td>
+              <td>Load storage state from JSON file</td>
+            </tr>
+            <tr>
               <td><code>-p &lt;provider&gt;</code></td>
               <td>Cloud browser provider (<code>browserbase</code>, <code>browseruse</code>)</td>
             </tr>
@@ -66,8 +74,12 @@ agent-browser --cdp "ws://localhost:9222/devtools/browser/abc123" open example.c
               <td>HTTP headers scoped to origin</td>
             </tr>
             <tr>
-              <td><code>--executable-path</code></td>
+              <td><code>--executable-path &lt;path&gt;</code></td>
               <td>Custom browser executable</td>
+            </tr>
+            <tr>
+              <td><code>--extension &lt;path&gt;</code></td>
+              <td>Load browser extension (repeatable)</td>
             </tr>
             <tr>
               <td><code>--args &lt;args&gt;</code></td>
@@ -84,6 +96,14 @@ agent-browser --cdp "ws://localhost:9222/devtools/browser/abc123" open example.c
             <tr>
               <td><code>--proxy-bypass &lt;hosts&gt;</code></td>
               <td>Hosts to bypass proxy</td>
+            </tr>
+            <tr>
+              <td><code>--ignore-https-errors</code></td>
+              <td>Ignore HTTPS certificate errors</td>
+            </tr>
+            <tr>
+              <td><code>--allow-file-access</code></td>
+              <td>Allow file:// URLs to access local files</td>
             </tr>
             <tr>
               <td><code>--json</code></td>

@@ -236,7 +236,6 @@ agent-browser --executable-path <p>   # Custom browser executable
 agent-browser --extension <path> ...  # Load browser extension (repeatable)
 agent-browser --channel <name> ...    # Browser channel (msedge, chrome, etc.)
 agent-browser --profile <path> ...    # Chromium user-data-dir for persistent profile
-agent-browser --profile-directory <d> # Chromium profile sub-directory (e.g. "Profile 3")
 agent-browser --allow-file-access ... # Allow file:// URLs
 agent-browser --ignore-https-errors   # Ignore SSL certificate errors
 agent-browser --help                  # Show help (-h)

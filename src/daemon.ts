@@ -321,7 +321,6 @@ export async function startDaemon(options?: {
                 channel: process.env.AGENT_BROWSER_CHANNEL,
                 extensions: extensions,
                 profile: process.env.AGENT_BROWSER_PROFILE,
-                profileDirectory: process.env.AGENT_BROWSER_PROFILE_DIRECTORY,
                 storageState: process.env.AGENT_BROWSER_STATE,
                 args,
                 userAgent: process.env.AGENT_BROWSER_USER_AGENT,
