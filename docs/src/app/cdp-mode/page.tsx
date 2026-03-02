@@ -71,7 +71,7 @@ agent-browser --cdp "ws://localhost:9222/devtools/browser/abc123" open example.c
             </tr>
             <tr>
               <td><code>--args &lt;args&gt;</code></td>
-              <td>Browser launch args (comma-separated)</td>
+              <td>Browser launch args (newline-separated)</td>
             </tr>
             <tr>
               <td><code>--user-agent &lt;ua&gt;</code></td>

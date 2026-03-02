@@ -127,7 +127,7 @@ agent-browser reload                  # Reload page`} />
 --headed                 # Show browser window (not headless)
 --cdp <port>             # Connect via Chrome DevTools Protocol
 --executable-path <path> # Custom browser executable
---args <args>            # Browser launch args (comma separated)
+--args <args>            # Browser launch args (newline separated)
 --user-agent <ua>        # Custom User-Agent string
 --proxy <url>            # Proxy server URL
 --headers <json>         # HTTP headers scoped to URL's origin

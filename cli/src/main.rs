@@ -695,9 +695,10 @@ fn main() {
         }
 
         if let Some(ref a) = flags.args {
-            // Parse args (comma or newline separated)
+            // Parse args (newline separated to support args with commas,
+            // e.g., --disable-features=Feature1,Feature2)
             let args_vec: Vec<String> = a
-                .split(&[',', '\n'][..])
+                .split('\n')
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
