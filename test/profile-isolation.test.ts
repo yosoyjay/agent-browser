@@ -10,12 +10,26 @@ describe('Profile Isolation', () => {
   const savedSession = process.env.AGENT_BROWSER_SESSION;
 
   beforeAll(() => {
-    // Create a minimal source profile directory
+    // Create a minimal source profile directory with a sub-profile
     if (existsSync(sourceProfile)) {
       rmSync(sourceProfile, { recursive: true, force: true });
     }
     mkdirSync(sourceProfile, { recursive: true });
     writeFileSync(path.join(sourceProfile, 'test-marker.txt'), 'profile-data');
+
+    // Add a Default sub-profile with auth files and heavyweight dirs
+    const defaultDir = path.join(sourceProfile, 'Default');
+    mkdirSync(defaultDir, { recursive: true });
+    writeFileSync(path.join(defaultDir, 'Cookies'), 'cookie-data');
+    writeFileSync(path.join(defaultDir, 'Preferences'), '{}');
+
+    // Heavyweight dirs that should be skipped
+    mkdirSync(path.join(defaultDir, 'Cache'), { recursive: true });
+    writeFileSync(path.join(defaultDir, 'Cache', 'source-test-data'), 'cached-content');
+    mkdirSync(path.join(defaultDir, 'Service Worker'), { recursive: true });
+    writeFileSync(path.join(defaultDir, 'Service Worker', 'source-test-data'), 'sw-data');
+    mkdirSync(path.join(defaultDir, 'GPUCache'), { recursive: true });
+    writeFileSync(path.join(defaultDir, 'GPUCache', 'source-test-data'), 'gpu-data');
   });
 
   afterEach(async () => {
@@ -143,5 +157,50 @@ describe('Profile Isolation', () => {
     expect(existsSync(path.join(isolatedDir, 'stale-file.txt'))).toBe(false);
     // Fresh copy should have the source content
     expect(existsSync(path.join(isolatedDir, 'test-marker.txt'))).toBe(true);
+  });
+
+  it('should exclude heavyweight cache directories from profile copy', async () => {
+    const session = `test-filter-${Date.now()}`;
+    process.env.AGENT_BROWSER_SESSION = session;
+    const isolatedDir = path.join(os.tmpdir(), `agent-browser-profile-${session}`);
+
+    browser = new BrowserManager();
+    await browser.launch({ headless: true, profile: sourceProfile });
+
+    // Auth-essential files should be copied
+    expect(existsSync(path.join(isolatedDir, 'Default', 'Cookies'))).toBe(true);
+    expect(existsSync(path.join(isolatedDir, 'Default', 'Preferences'))).toBe(true);
+
+    // Files from heavyweight source directories should NOT have been copied.
+    // Note: Chromium may recreate empty Cache/Service Worker dirs on launch,
+    // so we check for the specific source files rather than dir existence.
+    expect(existsSync(path.join(isolatedDir, 'Default', 'Cache', 'source-test-data'))).toBe(false);
+    expect(
+      existsSync(path.join(isolatedDir, 'Default', 'Service Worker', 'source-test-data'))
+    ).toBe(false);
+    expect(existsSync(path.join(isolatedDir, 'Default', 'GPUCache', 'source-test-data'))).toBe(
+      false
+    );
+  });
+
+  it('should preserve isolated profile across relaunchHeaded()', async () => {
+    const session = `test-relaunch-${Date.now()}`;
+    process.env.AGENT_BROWSER_SESSION = session;
+    const isolatedDir = path.join(os.tmpdir(), `agent-browser-profile-${session}`);
+
+    browser = new BrowserManager();
+    await browser.launch({ headless: true, profile: sourceProfile });
+
+    // Write a marker file into the isolated dir to simulate session state
+    writeFileSync(path.join(isolatedDir, 'session-state.txt'), 'important-data');
+
+    // Relaunch in headed mode
+    await browser.relaunchHeaded();
+
+    // The marker file should survive the relaunch
+    expect(existsSync(path.join(isolatedDir, 'session-state.txt'))).toBe(true);
+    expect(readFileSync(path.join(isolatedDir, 'session-state.txt'), 'utf-8')).toBe(
+      'important-data'
+    );
   });
 });

@@ -23,6 +23,7 @@ import {
   unlinkSync,
   cpSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
   statSync,
 } from 'node:fs';
@@ -59,6 +60,95 @@ export interface ScreencastOptions {
   maxWidth?: number;
   maxHeight?: number;
   everyNthFrame?: number;
+}
+
+// Directories inside a Chromium profile sub-directory that are safe to skip --
+// they can be very large and are not needed for authentication state.
+const PROFILE_SKIP_DIRS = new Set([
+  'Cache',
+  'Code Cache',
+  'GPUCache',
+  'Service Worker',
+  'IndexedDB',
+  'blob_storage',
+  'File System',
+  'GCM Store',
+  'BudgetDatabase',
+  'DawnCache',
+  'DawnWebGPUCache',
+  'Download Service',
+  'GrShaderCache',
+  'GraphiteDawnCache',
+  'JumpListIcons',
+  'JumpListIconsOld',
+  'Local Extension Settings',
+  'Platform Notifications',
+  'Session Storage',
+  'Sessions',
+  'ShaderCache',
+  'Storage',
+  'WebStorage',
+  'heavy_ad_intervention_opt_out.db',
+  'optimization_guide_hint_cache_store',
+  'optimization_guide_model_metadata_store',
+  'optimization_guide_prediction_model_downloads',
+]);
+
+/**
+ * Copy only authentication-essential files from a Chromium user-data-dir.
+ *
+ * If `profileDirectory` is specified (e.g., "Default", "Profile 3"), only that
+ * sub-directory is copied (minus heavyweight caches). Otherwise all top-level
+ * entries are copied with the same filtering.
+ *
+ * `Local State` at the user-data-dir root is always copied because Chromium
+ * needs it for profile selection.
+ */
+function copyProfileEssentials(src: string, dest: string, profileDirectory?: string): void {
+  mkdirSync(dest, { recursive: true });
+
+  // Always copy top-level Local State
+  const localStatePath = path.join(src, 'Local State');
+  if (existsSync(localStatePath)) {
+    cpSync(localStatePath, path.join(dest, 'Local State'));
+  }
+
+  if (profileDirectory) {
+    // Copy only the specified profile sub-directory with filtering
+    const profileSrc = path.join(src, profileDirectory);
+    if (existsSync(profileSrc)) {
+      copyDirFiltered(profileSrc, path.join(dest, profileDirectory));
+    }
+  } else {
+    // Copy all top-level entries with filtering
+    for (const entry of readdirSync(src, { withFileTypes: true })) {
+      if (entry.name === 'Local State') continue; // already copied
+      const srcEntry = path.join(src, entry.name);
+      const destEntry = path.join(dest, entry.name);
+      if (entry.isDirectory()) {
+        copyDirFiltered(srcEntry, destEntry);
+      } else {
+        cpSync(srcEntry, destEntry);
+      }
+    }
+  }
+}
+
+/**
+ * Recursively copy a directory, skipping entries listed in PROFILE_SKIP_DIRS.
+ */
+function copyDirFiltered(src: string, dest: string): void {
+  mkdirSync(dest, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const srcEntry = path.join(src, entry.name);
+    const destEntry = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      if (PROFILE_SKIP_DIRS.has(entry.name)) continue;
+      copyDirFiltered(srcEntry, destEntry);
+    } else {
+      cpSync(srcEntry, destEntry);
+    }
+  }
 }
 
 interface TrackedRequest {
@@ -1176,7 +1266,7 @@ export class BrowserManager {
           if (existsSync(isolatedDir)) {
             rmSync(isolatedDir, { recursive: true, force: true });
           }
-          cpSync(profilePath, isolatedDir, { recursive: true });
+          copyProfileEssentials(profilePath, isolatedDir, options.profileDirectory);
           writeFileSync(path.join(isolatedDir, '.agent-browser-source'), profilePath);
         }
         launchDir = isolatedDir;
@@ -1927,11 +2017,19 @@ export class BrowserManager {
     if (!this.lastLaunchOptions) {
       throw new Error('Cannot relaunch: no previous launch options available');
     }
+    // Preserve isolated profile dir across relaunch -- close() would delete it
+    const preservedProfileDir = this.isolatedProfileDir;
+    this.isolatedProfileDir = null;
     await this.close();
     await this.launch({
       ...this.lastLaunchOptions,
       headless: false,
     });
+    // If launch() didn't set a new isolatedProfileDir (shouldn't happen with
+    // a profile), restore ours so close() cleans it up eventually.
+    if (!this.isolatedProfileDir && preservedProfileDir) {
+      this.isolatedProfileDir = preservedProfileDir;
+    }
   }
 
   /**
