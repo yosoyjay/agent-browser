@@ -1811,6 +1811,8 @@ Snapshot Options:
 Options:
   --session <name>           Isolated session (or AGENT_BROWSER_SESSION env)
   --profile <path>           Persistent browser profile (or AGENT_BROWSER_PROFILE env)
+  --profile-directory <name> Profile sub-directory within --profile (or AGENT_BROWSER_PROFILE_DIRECTORY)
+  --channel <name>           Browser channel: msedge, chrome, etc. (or AGENT_BROWSER_CHANNEL env)
   --state <path>             Load storage state from JSON file (or AGENT_BROWSER_STATE env)
   --headers <json>           HTTP headers scoped to URL's origin (for auth)
   --executable-path <path>   Custom browser executable (or AGENT_BROWSER_EXECUTABLE_PATH)
