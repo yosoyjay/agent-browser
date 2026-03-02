@@ -291,11 +291,12 @@ export async function startDaemon(options?: {
                     .filter(Boolean)
                 : undefined;
 
-              // Parse args from env (comma or newline separated)
+              // Parse args from env (newline separated to support args with commas,
+              // e.g., --disable-features=Feature1,Feature2)
               const argsEnv = process.env.AGENT_BROWSER_ARGS;
               const args = argsEnv
                 ? argsEnv
-                    .split(/[,\n]/)
+                    .split('\n')
                     .map((a) => a.trim())
                     .filter((a) => a.length > 0)
                 : undefined;

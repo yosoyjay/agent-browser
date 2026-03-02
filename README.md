@@ -335,7 +335,7 @@ The `-C` flag is useful for modern web apps that use custom clickable elements (
 | `--headers <json>` | Set HTTP headers scoped to the URL's origin |
 | `--channel <name>` | Browser channel: `msedge`, `chrome`, etc. (or `AGENT_BROWSER_CHANNEL` env) |
 | `--executable-path <path>` | Custom browser executable (or `AGENT_BROWSER_EXECUTABLE_PATH` env) |
-| `--args <args>` | Browser launch args, comma or newline separated (or `AGENT_BROWSER_ARGS` env) |
+| `--args <args>` | Browser launch args, newline separated (or `AGENT_BROWSER_ARGS` env) |
 | `--user-agent <ua>` | Custom User-Agent string (or `AGENT_BROWSER_USER_AGENT` env) |
 | `--proxy <url>` | Proxy server URL with optional auth (or `AGENT_BROWSER_PROXY` env) |
 | `--proxy-bypass <hosts>` | Hosts to bypass proxy (or `AGENT_BROWSER_PROXY_BYPASS` env) |

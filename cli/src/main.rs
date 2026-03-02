@@ -9,7 +9,7 @@ mod output;
 use serde_json::json;
 use std::env;
 use std::fs;
-use std::process::{exit, Command};
+use std::process::exit;
 use std::thread;
 use std::time::Duration;
 
@@ -129,21 +129,6 @@ fn run_session(args: &[String], session: &str, json_mode: bool) {
     }
 }
 
-/// Build the CLI arguments for the setup-auth subprocess.
-/// Separated from run_setup_auth() for testability.
-fn build_setup_auth_args(profile_path: &str, target_url: &str) -> Vec<String> {
-    vec![
-        "--session".to_string(),
-        "setup-auth".to_string(),
-        "--channel".to_string(),
-        "msedge".to_string(),
-        "--profile".to_string(),
-        profile_path.to_string(),
-        "auth".to_string(),
-        target_url.to_string(),
-    ]
-}
-
 /// Build the config for setup-auth.
 /// Separated from run_setup_auth() for testability.
 fn build_setup_auth_config(profile_path: &str) -> config::Config {
@@ -238,11 +223,10 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
         }
     }
 
-    // If URL provided, run auth command
+    // If URL provided, launch Edge headed, navigate to the URL, and let the user sign in
     if let Some(target_url) = url {
         println!();
         println!("{}", color::cyan("Opening Edge for authentication..."));
-        println!("Complete login and MFA in the browser window.");
         println!();
 
         if shutdown_existing_daemon("setup-auth") {
@@ -259,47 +243,82 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
             }
         }
 
-        let exe = match env::current_exe() {
-            Ok(p) => p,
+        // Start the daemon in headed mode with the setup-auth profile.
+        // Disable Edge's silent SSO/WAM broker so the user goes through the
+        // browser-based OAuth flow, which writes durable AAD cookies to the profile.
+        let sso_disable_args =
+            "--disable-features=msSmartScreenProtection,WebAuthentication,MSAA,msEdgeOnRampMSASignIn,msEnableAADSignIn,msEdgeSSOViaCookies";
+        match ensure_daemon(
+            "setup-auth",
+            true, // headed
+            None,
+            Some("msedge"),
+            &[],
+            Some(sso_disable_args),
+            None,
+            None,
+            None,
+            false,
+            false,
+            Some(&profile_path),
+            None,
+            None,
+            None,
+            None,
+        ) {
+            Ok(_) => {}
             Err(e) => {
                 eprintln!(
-                    "{} Could not determine executable path: {}",
+                    "{} Failed to start browser: {}",
                     color::error_indicator(),
                     e
                 );
                 exit(1);
             }
-        };
-
-        let mut cmd = Command::new(exe);
-        let args = build_setup_auth_args(&profile_path, target_url);
-        for arg in &args {
-            cmd.arg(arg);
         }
 
-        match cmd.status() {
-            Ok(status) if status.success() => {
+        // Navigate to the target URL
+        let navigate_cmd = json!({
+            "id": "setup-auth-navigate",
+            "action": "navigate",
+            "url": target_url
+        });
+        match send_command(navigate_cmd, "setup-auth") {
+            Ok(_) => {
+                println!("{}", target_url);
                 println!();
+                println!("Sign in to the page in the Edge window above.");
+                println!("When done, press Enter here to save and continue.");
+                println!();
+
+                // Wait for the user to press Enter
+                let mut input = String::new();
+                let _ = std::io::stdin().read_line(&mut input);
+
+                // Close the browser and daemon
+                let close_cmd = json!({
+                    "id": "setup-auth-close",
+                    "action": "close"
+                });
+                let _ = send_command(close_cmd, "setup-auth");
+
                 println!(
                     "{} Authentication complete. All future commands will use Edge with corporate auth.",
                     color::success_indicator()
                 );
             }
-            Ok(_) => {
-                eprintln!();
-                eprintln!(
-                    "{} Authentication failed. Run 'agent-browser setup-auth {}' to try again.",
-                    color::error_indicator(),
-                    target_url
-                );
-                exit(1);
-            }
             Err(e) => {
                 eprintln!(
-                    "{} Failed to run auth command: {}",
+                    "{} Failed to navigate: {}",
                     color::error_indicator(),
                     e
                 );
+                // Clean up
+                let close_cmd = json!({
+                    "id": "setup-auth-close",
+                    "action": "close"
+                });
+                let _ = send_command(close_cmd, "setup-auth");
                 exit(1);
             }
         }
@@ -801,41 +820,6 @@ mod tests {
         assert_eq!(result["server"], "http://proxy.com:8080");
         assert_eq!(result["username"], "user");
         assert_eq!(result["password"], "p@ss:w0rd");
-    }
-
-    #[test]
-    fn test_build_setup_auth_args_includes_session() {
-        let args = build_setup_auth_args("/tmp/profile", "https://example.com");
-        let session_idx = args.iter().position(|a| a == "--session").unwrap();
-        assert_eq!(args[session_idx + 1], "setup-auth");
-    }
-
-    #[test]
-    fn test_build_setup_auth_args_uses_dedicated_profile() {
-        let args = build_setup_auth_args("/home/user/.agent-browser/edge-profile", "https://example.com");
-        let profile_idx = args.iter().position(|a| a == "--profile").unwrap();
-        assert_eq!(args[profile_idx + 1], "/home/user/.agent-browser/edge-profile");
-    }
-
-    #[test]
-    fn test_build_setup_auth_args_no_profile_directory() {
-        let args = build_setup_auth_args("/tmp/profile", "https://example.com");
-        assert!(!args.contains(&"--profile-directory".to_string()));
-    }
-
-    #[test]
-    fn test_build_setup_auth_args_includes_channel() {
-        let args = build_setup_auth_args("/tmp/profile", "https://example.com");
-        let channel_idx = args.iter().position(|a| a == "--channel").unwrap();
-        assert_eq!(args[channel_idx + 1], "msedge");
-    }
-
-    #[test]
-    fn test_build_setup_auth_args_includes_auth_command() {
-        let args = build_setup_auth_args("/tmp/profile", "https://internal.microsoft.com");
-        let len = args.len();
-        assert_eq!(args[len - 2], "auth");
-        assert_eq!(args[len - 1], "https://internal.microsoft.com");
     }
 
     #[test]
