@@ -592,20 +592,26 @@ agent-browser snapshot -i
 - When auth expires, headless navigation redirects to the AAD login page. Re-run the `auth` command to re-authenticate.
 - If the target URL does not redirect to AAD, `auth` returns immediately (already authenticated).
 
-### Managed devices (Edge profile)
+### Managed devices (browser profile)
 
-On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals. The `setup-auth` command automates the entire setup: it detects your Edge installation, creates a dedicated browser profile at `~/.agent-browser/edge-profile`, and opens an interactive login window.
+On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals. The `setup-auth` command automates the entire setup: it detects your Edge or Chrome installation, creates a dedicated browser profile, and opens an interactive login window. If both browsers are installed, you choose which one to use with `--channel`.
 
 ```bash
-# One-command setup: detects Edge, creates dedicated profile, opens login
+# One-command setup with Chrome
+agent-browser setup-auth --channel chrome https://internal.example.com
+
+# Or with Edge (recommended on managed devices for Conditional Access)
+agent-browser setup-auth --channel msedge https://internal.example.com
+
+# If only one browser is installed, --channel is optional
 agent-browser setup-auth https://internal.example.com
 
-# After setup, all commands automatically use Edge with corporate auth
+# After setup, all commands automatically use the configured browser with corporate auth
 agent-browser open https://internal.example.com
 agent-browser snapshot -i
 ```
 
-The dedicated profile directory avoids Chromium's SingletonLock conflict -- Edge can remain open while `setup-auth` runs. The `--channel msedge` flag ensures Playwright launches the real Edge binary (which carries device compliance signals for Conditional Access).
+The dedicated profile directory avoids Chromium's SingletonLock conflict -- the browser can remain open while `setup-auth` runs. Edge carries device compliance signals for Conditional Access policies. Chrome works for standard AAD login but lacks WAM broker integration.
 
 The saved configuration persists in `~/.agent-browser/config.json`. No additional flags are needed for subsequent commands.
 

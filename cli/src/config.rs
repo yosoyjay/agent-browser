@@ -35,11 +35,18 @@ pub fn save_config(config: &Config) -> Result<(), String> {
     fs::write(&path, json).map_err(|e| format!("Failed to write config: {}", e))
 }
 
-/// Get the dedicated profile directory for Edge auth: ~/.agent-browser/edge-profile.
-/// This avoids Chromium's SingletonLock conflict with a running Edge instance by using
-/// a separate user-data-dir rather than Edge's own profile directory.
-pub fn get_dedicated_profile_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|home| home.join(".agent-browser").join("edge-profile"))
+/// Get the dedicated profile directory for browser auth: ~/.agent-browser/{channel}-profile.
+/// This avoids Chromium's SingletonLock conflict with a running browser instance by using
+/// a separate user-data-dir rather than the browser's own profile directory.
+pub fn get_dedicated_profile_dir(channel: &str) -> Option<PathBuf> {
+    let dir_name = match channel {
+        "msedge" => "edge-profile",
+        "chrome" => "chrome-profile",
+        other => return dirs::home_dir().map(|home| {
+            home.join(".agent-browser").join(format!("{}-profile", other))
+        }),
+    };
+    dirs::home_dir().map(|home| home.join(".agent-browser").join(dir_name))
 }
 
 /// Detect the Edge user-data-dir for the current platform.
@@ -70,6 +77,60 @@ fn edge_user_data_dir() -> Option<PathBuf> {
     #[cfg(target_os = "linux")]
     {
         dirs::home_dir().map(|h| h.join(".config/microsoft-edge"))
+    }
+}
+
+/// Detect the Chrome user-data-dir for the current platform.
+/// Returns None if Chrome is not installed (directory doesn't exist).
+pub fn detect_chrome_user_data_dir() -> Option<PathBuf> {
+    let path = chrome_user_data_dir()?;
+    if path.exists() {
+        Some(path)
+    } else {
+        None
+    }
+}
+
+/// Platform-specific Chrome user-data-dir path (without existence check).
+fn chrome_user_data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        dirs::home_dir().map(|h| h.join("Library/Application Support/Google/Chrome"))
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var("LOCALAPPDATA")
+            .ok()
+            .map(|local| PathBuf::from(local).join("Google").join("Chrome").join("User Data"))
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        dirs::home_dir().map(|h| h.join(".config/google-chrome"))
+    }
+}
+
+/// Detect all installed browsers suitable for setup-auth.
+/// Returns a list of (channel, user_data_dir) for each detected browser.
+pub fn detect_browsers_for_setup_auth() -> Vec<(&'static str, PathBuf)> {
+    let mut browsers = Vec::new();
+    if let Some(path) = detect_edge_user_data_dir() {
+        browsers.push(("msedge", path));
+    }
+    if let Some(path) = detect_chrome_user_data_dir() {
+        browsers.push(("chrome", path));
+    }
+    browsers
+}
+
+/// Get the user-data-dir for a known channel.
+/// Returns None if the channel is not recognized or the directory doesn't exist.
+pub fn detect_user_data_dir_for_channel(channel: &str) -> Option<PathBuf> {
+    match channel {
+        "msedge" | "msedge-beta" | "msedge-dev" => detect_edge_user_data_dir(),
+        "chrome" | "chrome-beta" | "chrome-dev" => detect_chrome_user_data_dir(),
+        _ => None,
     }
 }
 
@@ -156,11 +217,29 @@ mod tests {
 
     #[test]
     fn test_dedicated_profile_dir() {
-        let path = get_dedicated_profile_dir();
+        let path = get_dedicated_profile_dir("msedge");
         assert!(path.is_some());
         let path = path.unwrap();
         let path_str = path.to_string_lossy();
         assert!(path_str.ends_with(".agent-browser/edge-profile"));
+    }
+
+    #[test]
+    fn test_dedicated_profile_dir_chrome() {
+        let path = get_dedicated_profile_dir("chrome");
+        assert!(path.is_some());
+        let path = path.unwrap();
+        let path_str = path.to_string_lossy();
+        assert!(path_str.ends_with(".agent-browser/chrome-profile"));
+    }
+
+    #[test]
+    fn test_dedicated_profile_dir_unknown() {
+        let path = get_dedicated_profile_dir("firefox");
+        assert!(path.is_some());
+        let path = path.unwrap();
+        let path_str = path.to_string_lossy();
+        assert!(path_str.ends_with(".agent-browser/firefox-profile"));
     }
 
     #[test]
@@ -179,5 +258,50 @@ mod tests {
 
         #[cfg(target_os = "linux")]
         assert!(path_str.contains("microsoft-edge"));
+    }
+
+    #[test]
+    fn test_chrome_path_format() {
+        // Test that chrome_user_data_dir returns a path with expected structure
+        let path = chrome_user_data_dir();
+        assert!(path.is_some());
+        let path = path.unwrap();
+        let path_str = path.to_string_lossy();
+
+        #[cfg(target_os = "macos")]
+        assert!(path_str.contains("Google/Chrome"));
+
+        #[cfg(target_os = "windows")]
+        assert!(path_str.contains("Chrome"));
+
+        #[cfg(target_os = "linux")]
+        assert!(path_str.contains("google-chrome"));
+    }
+
+    #[test]
+    fn test_detect_browsers_for_setup_auth() {
+        // On CI/dev machines, at least one browser is typically installed.
+        // This test verifies the function returns valid tuple structures.
+        let browsers = detect_browsers_for_setup_auth();
+        for (channel, path) in &browsers {
+            assert!(
+                *channel == "msedge" || *channel == "chrome",
+                "unexpected channel: {}",
+                channel
+            );
+            assert!(!path.to_string_lossy().is_empty());
+        }
+        // If neither browser is installed, empty vec is acceptable
+    }
+
+    #[test]
+    fn test_detect_user_data_dir_for_channel() {
+        // Verify known channels return a path (existence depends on installed browsers)
+        // Just check that the function doesn't panic and returns the right type
+        let _ = detect_user_data_dir_for_channel("msedge");
+        let _ = detect_user_data_dir_for_channel("chrome");
+        // Unknown channel should return None
+        assert!(detect_user_data_dir_for_channel("firefox").is_none());
+        assert!(detect_user_data_dir_for_channel("safari").is_none());
     }
 }

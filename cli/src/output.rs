@@ -1563,12 +1563,16 @@ Examples:
         // === Setup Auth ===
         "setup-auth" => {
             r##"
-agent-browser setup-auth - Set up corporate (Azure AD) authentication
+agent-browser setup-auth - Set up corporate authentication
 
-Usage: agent-browser setup-auth [url]
+Usage: agent-browser setup-auth [url] --channel <name>
 
-Detects Microsoft Edge, creates a dedicated browser profile, and opens an
-interactive login window for Azure AD / Entra ID authentication.
+Detects Edge or Chrome and creates a dedicated browser
+profile for Azure AD / Entra ID authentication. If both browsers are
+installed, you must specify which one with --channel.
+
+Edge is recommended on managed devices (device compliance signals for
+Conditional Access). Chrome works for standard AAD login.
 
 After setup, all agent-browser commands automatically use the corporate
 profile. No additional flags needed.
@@ -1576,9 +1580,13 @@ profile. No additional flags needed.
 Arguments:
   url                    URL to authenticate against (optional)
 
+Options:
+  --channel <name>       Browser to use (msedge, chrome, etc.)
+
 Examples:
-  agent-browser setup-auth https://internal.microsoft.com
-  agent-browser setup-auth
+  agent-browser setup-auth --channel chrome https://internal.microsoft.com
+  agent-browser setup-auth --channel msedge https://internal.example.com
+  agent-browser setup-auth https://internal.example.com   # auto-detects if only one browser installed
 "##
         }
 
@@ -1602,11 +1610,12 @@ Arguments:
 Notes:
   On managed/corporate devices, AAD Conditional Access may reject logins
   from Playwright's bundled Chromium. Use setup-auth instead, which
-  automatically uses Microsoft Edge with the correct device signals.
+  automatically detects Edge or Chrome with the correct device signals.
 
 Examples:
   agent-browser --profile ~/.corp-profile auth https://internal.example.com
   agent-browser --channel msedge --profile ~/.corp-profile auth https://portal.microsoft.com
+  agent-browser --channel chrome --profile ~/.corp-profile auth https://example.com
   agent-browser --profile ~/.corp-profile auth https://example.com --timeout 60000
 "##
         }
@@ -1800,7 +1809,7 @@ Sessions:
 Setup:
   install                    Install browser binaries
   install --with-deps        Also install system dependencies (Linux)
-  setup-auth [url]           Set up corporate (AAD) authentication
+  setup-auth [url]           Set up corporate authentication
 
 Snapshot Options:
   -i, --interactive          Only interactive elements

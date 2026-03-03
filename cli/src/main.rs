@@ -133,9 +133,9 @@ fn run_session(args: &[String], session: &str, json_mode: bool) {
 
 /// Build the config for setup-auth.
 /// Separated from run_setup_auth() for testability.
-fn build_setup_auth_config(profile_path: &str) -> config::Config {
+fn build_setup_auth_config(channel: &str, profile_path: &str) -> config::Config {
     config::Config {
-        channel: Some("msedge".to_string()),
+        channel: Some(channel.to_string()),
         profile: Some(profile_path.to_string()),
     }
 }
@@ -194,25 +194,93 @@ fn shutdown_existing_daemon(session: &str) -> bool {
     true
 }
 
-fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
-    // Detect Edge installation
-    print!("{}", color::cyan("Detecting Microsoft Edge... "));
-    match config::detect_edge_user_data_dir() {
-        Some(_) => {
-            println!("found");
-        }
-        None => {
-            println!();
-            eprintln!(
-                "{} Microsoft Edge not found. Install Edge or use --profile to specify a browser profile manually.",
-                color::error_indicator()
-            );
-            exit(1);
+fn run_setup_auth(url: Option<&str>, flags: &Flags) {
+    // Determine which browser to use
+    let (channel, browser_name) = if let Some(ref ch) = flags.channel {
+        // User explicitly passed --channel
+        let name = match ch.as_str() {
+            "msedge" | "msedge-beta" | "msedge-dev" => "Edge",
+            "chrome" | "chrome-beta" | "chrome-dev" => "Chrome",
+            other => other,
+        };
+        (ch.clone(), name.to_string())
+    } else {
+        // Auto-detect installed browsers
+        print!("{}", color::cyan("Detecting browsers... "));
+        let browsers = config::detect_browsers_for_setup_auth();
+        match browsers.len() {
+            0 => {
+                println!("none found");
+                eprintln!(
+                    "{} No supported browser found. Install Edge or Chrome.",
+                    color::error_indicator()
+                );
+                exit(1);
+            }
+            1 => {
+                let (ch, _path) = &browsers[0];
+                let name = match *ch {
+                    "msedge" => "Edge",
+                    "chrome" => "Chrome",
+                    other => other,
+                };
+                println!("found {}", name);
+                (ch.to_string(), name.to_string())
+            }
+            _ => {
+                // Multiple browsers found -- ask user to choose
+                let names: Vec<String> = browsers
+                    .iter()
+                    .map(|(ch, _)| match *ch {
+                        "msedge" => format!("Edge (--channel msedge)"),
+                        "chrome" => format!("Chrome (--channel chrome)"),
+                        other => format!("{} (--channel {})", other, other),
+                    })
+                    .collect();
+                println!("found multiple");
+                println!();
+                println!("Multiple browsers detected:");
+                for name in &names {
+                    println!("  - {}", name);
+                }
+                println!();
+                eprintln!(
+                    "{} Please specify which browser to use with --channel.",
+                    color::error_indicator()
+                );
+                eprintln!();
+                eprintln!("  Edge has better device compliance for Conditional Access policies.");
+                eprintln!("  Chrome works for AAD login but lacks WAM broker integration.");
+                eprintln!();
+                eprintln!("Example:");
+                eprintln!("  agent-browser setup-auth --channel chrome https://internal.example.com");
+                exit(1);
+            }
         }
     };
 
-    // Use a dedicated user-data-dir to avoid Chromium SingletonLock conflict with running Edge
-    let profile_dir = match config::get_dedicated_profile_dir() {
+    // If user passed --channel, verify the browser is installed
+    if flags.channel.is_some() {
+        print!("{}", color::cyan(&format!("Detecting {}... ", browser_name)));
+        match config::detect_user_data_dir_for_channel(&channel) {
+            Some(_) => {
+                println!("found");
+            }
+            None => {
+                println!();
+                eprintln!(
+                    "{} {} not found. Install {} or use a different --channel.",
+                    color::error_indicator(),
+                    browser_name,
+                    browser_name
+                );
+                exit(1);
+            }
+        }
+    }
+
+    // Use a dedicated user-data-dir to avoid Chromium SingletonLock conflict with running browser
+    let profile_dir = match config::get_dedicated_profile_dir(&channel) {
         Some(dir) => dir,
         None => {
             eprintln!(
@@ -226,7 +294,7 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
     println!("Using profile directory: {}", profile_path);
 
     // Save config
-    let cfg = build_setup_auth_config(&profile_path);
+    let cfg = build_setup_auth_config(&channel, &profile_path);
 
     match config::save_config(&cfg) {
         Ok(()) => {
@@ -248,10 +316,13 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
         }
     }
 
-    // If URL provided, launch Edge headed, navigate to the URL, and let the user sign in
+    // If URL provided, launch browser headed, navigate to the URL, and let the user sign in
     if let Some(target_url) = url {
         println!();
-        println!("{}", color::cyan("Opening Edge for authentication..."));
+        println!(
+            "{}",
+            color::cyan(&format!("Opening {} for authentication...", browser_name))
+        );
         println!();
 
         if shutdown_existing_daemon("setup-auth") {
@@ -259,7 +330,7 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
             println!();
         }
 
-        // Remove Chromium lock files left by a previous Edge process.
+        // Remove Chromium lock files left by a previous browser process.
         // setup-auth owns this profile directory, so this is safe.
         for lock_file in &["SingletonLock", "SingletonSocket", "SingletonCookie"] {
             let lock_path = profile_dir.join(lock_file);
@@ -268,18 +339,22 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
             }
         }
 
+        // Only disable Edge's silent SSO/WAM broker when using Edge.
+        // Chrome doesn't have WAM, so no disable-features flags are needed.
+        let sso_disable_args = if channel == "msedge" {
+            Some("--disable-features=msSmartScreenProtection,WebAuthentication,MSAA,msEdgeOnRampMSASignIn,msEnableAADSignIn,msEdgeSSOViaCookies")
+        } else {
+            None
+        };
+
         // Start the daemon in headed mode with the setup-auth profile.
-        // Disable Edge's silent SSO/WAM broker so the user goes through the
-        // browser-based OAuth flow, which writes durable AAD cookies to the profile.
-        let sso_disable_args =
-            "--disable-features=msSmartScreenProtection,WebAuthentication,MSAA,msEdgeOnRampMSASignIn,msEnableAADSignIn,msEdgeSSOViaCookies";
         match ensure_daemon(
             "setup-auth",
             true, // headed
             None,
-            Some("msedge"),
+            Some(&channel),
             &[],
-            Some(sso_disable_args),
+            sso_disable_args,
             None,
             None,
             None,
@@ -311,7 +386,10 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
             Ok(_) => {
                 println!("{}", target_url);
                 println!();
-                println!("Sign in to the page in the Edge window above.");
+                println!(
+                    "Sign in to the page in the {} window above.",
+                    browser_name
+                );
                 println!("When done, press Enter here to save and continue.");
                 println!();
 
@@ -330,8 +408,9 @@ fn run_setup_auth(url: Option<&str>, _flags: &Flags) {
                 let _ = send_command(close_cmd, "setup-auth");
 
                 println!(
-                    "{} Authentication complete. All future commands will use Edge with corporate auth.",
-                    color::success_indicator()
+                    "{} Authentication complete. All future commands will use {} with corporate auth.",
+                    color::success_indicator(),
+                    browser_name
                 );
             }
             Err(e) => {
@@ -841,8 +920,15 @@ mod tests {
 
     #[test]
     fn test_build_setup_auth_config() {
-        let cfg = build_setup_auth_config("/home/user/.agent-browser/edge-profile");
+        let cfg = build_setup_auth_config("msedge", "/home/user/.agent-browser/edge-profile");
         assert_eq!(cfg.channel.as_deref(), Some("msedge"));
         assert_eq!(cfg.profile.as_deref(), Some("/home/user/.agent-browser/edge-profile"));
+    }
+
+    #[test]
+    fn test_build_setup_auth_config_chrome() {
+        let cfg = build_setup_auth_config("chrome", "/home/user/.agent-browser/chrome-profile");
+        assert_eq!(cfg.channel.as_deref(), Some("chrome"));
+        assert_eq!(cfg.profile.as_deref(), Some("/home/user/.agent-browser/chrome-profile"));
     }
 }

@@ -95,7 +95,7 @@ The `auth` command automatically:
 4. Waits for login + MFA completion (default timeout: 120 seconds)
 5. Confirms authentication and returns the final URL
 
-> **Note**: On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals. Use `setup-auth` instead -- it automatically uses Microsoft Edge with the correct device enrollment and SSO extensions.
+> **Note**: On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals. Use `setup-auth` instead -- it automatically detects Edge or Chrome with the correct device enrollment and SSO extensions.
 
 ### Headless use after login
 
@@ -121,24 +121,30 @@ agent-browser open https://internal.example.com
 agent-browser snapshot -i
 ```
 
-### Managed devices (Edge profile)
+### Managed devices (browser profile)
 
-On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals (SSO extension, device enrollment, certificates). Use `setup-auth` to automatically detect Edge and set up a dedicated profile:
+On managed/corporate devices, AAD Conditional Access policies may reject logins from Playwright's bundled Chromium because it lacks device compliance signals (SSO extension, device enrollment, certificates). Use `setup-auth` to set up a dedicated browser profile with Edge or Chrome:
 
 ```bash
-# One-command setup: detects Edge, creates dedicated profile, opens login
+# Set up with Chrome
+agent-browser setup-auth --channel chrome https://internal.example.com
+
+# Or with Edge (recommended on managed devices for Conditional Access)
+agent-browser setup-auth --channel msedge https://internal.example.com
+
+# If only one browser is installed, --channel is optional
 agent-browser setup-auth https://internal.example.com
 
-# After setup, all commands automatically use Edge with corporate auth
+# After setup, all commands automatically use the configured browser with corporate auth
 agent-browser open https://internal.example.com
 agent-browser snapshot -i
 ```
 
 The `setup-auth` command:
-1. Detects your Edge installation
-2. Creates a dedicated profile directory at `~/.agent-browser/edge-profile`
+1. Detects your Edge or Chrome installation (if both are found, asks you to choose with `--channel`)
+2. Creates a dedicated profile directory (e.g., `~/.agent-browser/edge-profile` or `~/.agent-browser/chrome-profile`)
 3. Saves configuration to `~/.agent-browser/config.json`
-4. Opens Edge in a dedicated `setup-auth` session for interactive login
+4. Opens the browser in a dedicated `setup-auth` session for interactive login
 
 The saved configuration persists in `~/.agent-browser/config.json`. No additional flags are needed for subsequent commands.
 
@@ -161,7 +167,7 @@ agent-browser --session scrape2 snapshot -i
 ```
 
 How it works:
-- `setup-auth` writes directly to `~/.agent-browser/edge-profile` (the source profile)
+- `setup-auth` writes directly to the dedicated profile (e.g., `~/.agent-browser/edge-profile` or `~/.agent-browser/chrome-profile`)
 - All other sessions copy the source to `$TMPDIR/agent-browser-profile-{session}` before launching
 - Copies are refreshed automatically when the source profile is newer (e.g., after re-running `setup-auth`)
 - Isolated profile directories are cleaned up when the session closes
